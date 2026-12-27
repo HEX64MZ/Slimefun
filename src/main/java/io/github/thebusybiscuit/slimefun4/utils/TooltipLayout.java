@@ -177,6 +177,15 @@ public final class TooltipLayout {
         return lines;
     }
 
+    /**
+     * Returns the lines which were added to an item later on, for example by a Soulbound Rune.
+     */
+    public static @Nonnull List<String> getAddedLines(@Nonnull List<String> lore) {
+        List<String> lines = new ArrayList<>(lore);
+        lines.removeAll(withoutAddedLines(lore));
+        return lines;
+    }
+
     private static boolean isValue(@Nonnull String line) {
         String text = strip(line);
         // Black text is a hidden value, see the Tome of Knowledge Sharing

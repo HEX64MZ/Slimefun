@@ -361,6 +361,7 @@
                     <include>item-models.yml</include>
                     <include>profile-storage.yml</include>
                     <include>block-storage.yml</include>
+                    <include>former-lores.yml</include>
 
                     <include>wiki.json</include>
                     <include>languages/translators.json</include>

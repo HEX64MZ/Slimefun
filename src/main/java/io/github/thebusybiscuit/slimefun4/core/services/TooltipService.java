@@ -8,6 +8,9 @@ import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.items.VanillaItem;
 import io.github.thebusybiscuit.slimefun4.utils.TooltipLayout;
 import io.github.thebusybiscuit.slimefun4.utils.itemstack.ItemStackWrapper;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -15,6 +18,9 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.AContainer;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.MachineRecipe;
+import org.bukkit.ChatColor;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -25,8 +31,21 @@ import org.bukkit.inventory.meta.ItemMeta;
  */
 public class TooltipService {
 
-    private record Tooltip(String category, String time, List<String> original, List<String> current) {}
+    private record Tooltip(String category, String time, List<String> original, List<String> current, List<String> former, List<String> formerArranged) {
 
+        /**
+         * The former text could have been arranged already.
+         */
+        private boolean isFormer(@Nonnull List<String> lore) {
+            return !former.isEmpty()
+                    && (TooltipLayout.isOriginal(former, lore)
+                            || TooltipLayout.isOriginal(formerArranged, lore));
+        }
+    }
+
+
+    private final FileConfiguration formerLores = YamlConfiguration.loadConfiguration(
+            new InputStreamReader(TooltipService.class.getResourceAsStream("/former-lores.yml"), StandardCharsets.UTF_8));
     private final Map<String, Tooltip> tooltips = new ConcurrentHashMap<>();
 
     /**
@@ -71,7 +90,13 @@ public class TooltipService {
             List<String> current = TooltipLayout.arrange(category, original, time);
             current = setLore(meta, current);
             item.updateLore(current);
-            tooltips.put(item.getId(), new Tooltip(category, time, original, current));
+
+            List<String> former = formerLores.getStringList(item.getId());
+            former.replaceAll(line -> ChatColor.translateAlternateColorCodes('&', line));
+            former = setLore(meta, former);
+            List<String> formerArranged = setLore(meta, TooltipLayout.arrange(category, former, time));
+            tooltips.put(
+                    item.getId(), new Tooltip(category, time, original, current, former, formerArranged));
         } catch (Exception | LinkageError x) {
             item.error("Failed to update the tooltip of this Item", x);
         }
@@ -107,6 +132,10 @@ public class TooltipService {
             lore = TooltipLayout.arrange(tooltip.category, lore, tooltip.time);
         } else if (TooltipLayout.differsOnlyInTime(tooltip.current, lore)) {
             lore = tooltip.current;
+        } else if (tooltip.isFormer(lore)) {
+            List<String> addedLines = TooltipLayout.getAddedLines(lore);
+            lore = new ArrayList<>(tooltip.current);
+            lore.addAll(addedLines);
         } else {
             return false;
         }

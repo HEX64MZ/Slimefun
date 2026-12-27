@@ -120,10 +120,7 @@ public class Talisman extends SlimefunItem {
             lore.add("");
 
             for (String line : getItem().getItemMeta().getLore()) {
-                if (line.contains("Backpack")) {
-                    line = line.replace("Backpack", "Ender Chest");
-                }
-                lore.add(line);
+                lore.add(line.replace("Backpack", "Ender Chest").replace("Works in: §bInventory", "Works in: §bEnder Chest"));
             }
 
             enderTalisman =
