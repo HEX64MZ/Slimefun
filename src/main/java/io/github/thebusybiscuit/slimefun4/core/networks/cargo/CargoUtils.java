@@ -1,5 +1,7 @@
 package io.github.thebusybiscuit.slimefun4.core.networks.cargo;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.ObjIntConsumer;
 import java.util.function.UnaryOperator;
@@ -213,16 +215,18 @@ final class CargoUtils {
     }
 
     /**
-     * Offers the first stack that matches the filter, and only that one.
-     * If it cannot be delivered, then nothing else is tried until the next run. Farms rely on a
-     * blocked item holding back everything behind it, so do not skip to another slot here.
+     * Offers the first stack that matches the filter.
+     * If it cannot be delivered, then the next stack is tried, or nothing else until the next run.
+     * Some farms rely on a blocked item holding back everything behind it, so this is configurable.
      *
+     * @param skipBlocked
+     *            Whether to try the next stack if nothing of the current one could be delivered
      * @param deliver
      *            Delivers the given stack and returns what did not fit, or null
      * @param restore
      *            Puts a remainder back into the given slot of a vanilla inventory
      */
-    static void transferFirstMatch(CargoEndpoint input, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
+    static void transferItems(CargoEndpoint input, boolean skipBlocked, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
         DirtyChestMenu menu = input.getMenu();
 
         if (menu != null) {
@@ -234,10 +238,12 @@ final class CargoUtils {
                 }
             }
 
+            List<ItemStack> refused = new ArrayList<>();
+
             for (int slot : menu.getPreset().getSlotsAccessedByItemTransport(menu, ItemTransportFlow.WITHDRAW, null)) {
                 ItemStack is = menu.getItemInSlot(slot);
 
-                if (input.matchesFilter(is, new WrappedStack())) {
+                if (!containsEqual(refused, is) && input.matchesFilter(is, new WrappedStack())) {
                     /*
                      * Machines tick on another thread. If we emptied the slot before knowing whether
                      * the item can be delivered, the machine could refill it in the meantime and the
@@ -251,7 +257,11 @@ final class CargoUtils {
                         takeFromSlot(menu, slot, delivered);
                     }
 
-                    return;
+                    if (delivered > 0 || !skipBlocked) {
+                        return;
+                    }
+
+                    refused.add(rest);
                 }
             }
         } else {
@@ -269,12 +279,30 @@ final class CargoUtils {
                 }
             }
 
-            withdrawFromVanillaInventory(input, inventory, deliver, restore);
+            withdrawFromVanillaInventory(input, inventory, skipBlocked, deliver, restore);
         }
     }
 
     private static boolean hasListeners(@Nonnull HandlerList handlers) {
         return handlers.getRegisteredListeners().length > 0;
+    }
+
+    /**
+     * If no destination took any of a stack, then offering the very same stack from another slot
+     * right after that is pointless. This matters for full networks, where nothing can be moved.
+     */
+    private static boolean containsEqual(@Nonnull List<ItemStack> refused, @Nullable ItemStack item) {
+        if (item == null) {
+            return false;
+        }
+
+        for (ItemStack other : refused) {
+            if (other.getAmount() == item.getAmount() && other.getType() == item.getType() && other.isSimilar(item)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void takeFromSlot(DirtyChestMenu menu, int slot, int amount) {
@@ -289,23 +317,32 @@ final class CargoUtils {
         }
     }
 
-    private static void withdrawFromVanillaInventory(CargoEndpoint input, Inventory inv, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
+    private static void withdrawFromVanillaInventory(CargoEndpoint input, Inventory inv, boolean skipBlocked, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
         int[] range = getOutputSlotRange(inv);
         int minSlot = range[0];
         int maxSlot = range[1];
 
+        List<ItemStack> refused = new ArrayList<>();
+
         for (int slot = minSlot; slot < maxSlot; slot++) {
             ItemStack item = inv.getItem(slot);
 
-            if (input.matchesFilter(item, new WrappedStack())) {
+            if (!containsEqual(refused, item) && input.matchesFilter(item, new WrappedStack())) {
+                int offered = item.getAmount();
                 inv.setItem(slot, null);
                 ItemStack rest = deliver.apply(item);
 
-                if (rest != null) {
-                    restore.accept(rest, slot);
+                if (rest == null) {
+                    return;
                 }
 
-                return;
+                boolean transferred = rest.getAmount() < offered;
+                refused.add(rest.clone());
+                restore.accept(rest, slot);
+
+                if (transferred || !skipBlocked) {
+                    return;
+                }
             }
         }
     }

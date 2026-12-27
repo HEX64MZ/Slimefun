@@ -102,8 +102,9 @@ class CargoNetworkTask implements Runnable {
             return;
         }
 
-        CargoUtils.transferFirstMatch(
+        CargoUtils.transferItems(
                 input,
+                Slimefun.getConfigManager().isCargoSkippingBlockedItems(),
                 stack -> distributeItem(stack, input.getLocation(), destinations),
                 (rest, slot) -> insertItem(input.getTarget(), slot, rest));
     }
