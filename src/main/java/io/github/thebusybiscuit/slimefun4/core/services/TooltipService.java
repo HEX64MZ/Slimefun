@@ -39,20 +39,22 @@ public class TooltipService {
         private boolean isFormer(@Nonnull List<String> lore) {
             return !former.isEmpty()
                     && (TooltipLayout.isOriginal(former, lore)
-                            || TooltipLayout.isOriginal(formerArranged, lore));
+                            || TooltipLayout.hasSameText(formerArranged, lore));
         }
     }
-
 
     private final FileConfiguration formerLores = YamlConfiguration.loadConfiguration(
             new InputStreamReader(TooltipService.class.getResourceAsStream("/former-lores.yml"), StandardCharsets.UTF_8));
     private final Map<String, Tooltip> tooltips = new ConcurrentHashMap<>();
+    private final TooltipColors colors = new TooltipColors();
 
     /**
      * Applies the layout to all enabled items. The recipes of all machines must be known by now.
      */
     public void applyAll() {
         List<SlimefunItem> items = Slimefun.getRegistry().getEnabledSlimefunItems();
+        // The text can mention any other item, so all names have to be known first
+        Slimefun.getRegistry().getAllSlimefunItems().forEach(this::addName);
         items.forEach(this::apply);
 
         // Recipes hold copies of items which were made before the layout was applied
@@ -68,6 +70,19 @@ public class TooltipService {
                 machine.getRecipes().forEach(this::refresh);
             }
         }
+    }
+
+    private void addName(@Nonnull SlimefunItem item) {
+        if (!(item instanceof VanillaItem)) {
+            colors.add(item);
+        }
+    }
+
+    /**
+     * Colors a line of text: white, except for the names of items.
+     */
+    public @Nonnull String paint(@Nonnull String line) {
+        return colors.paint(line);
     }
 
     /**
@@ -87,14 +102,14 @@ public class TooltipService {
 
             ItemMeta meta = item.getItem().getItemMeta();
             List<String> original = getLore(meta);
-            List<String> current = TooltipLayout.arrange(category, original, time);
+            List<String> current = TooltipLayout.arrange(category, original, time, this::paint);
             current = setLore(meta, current);
             item.updateLore(current);
 
             List<String> former = formerLores.getStringList(item.getId());
             former.replaceAll(line -> ChatColor.translateAlternateColorCodes('&', line));
             former = setLore(meta, former);
-            List<String> formerArranged = setLore(meta, TooltipLayout.arrange(category, former, time));
+            List<String> formerArranged = setLore(meta, TooltipLayout.arrange(category, former, time, this::paint));
             tooltips.put(
                     item.getId(), new Tooltip(category, time, original, current, former, formerArranged));
         } catch (Exception | LinkageError x) {
@@ -129,7 +144,9 @@ public class TooltipService {
         if (TooltipLayout.isOriginal(tooltip.current, lore)) {
             return false;
         } else if (TooltipLayout.isOriginal(tooltip.original, lore)) {
-            lore = TooltipLayout.arrange(tooltip.category, lore, tooltip.time);
+            lore = TooltipLayout.arrange(tooltip.category, lore, tooltip.time, this::paint);
+        } else if (TooltipLayout.hasSameText(tooltip.current, lore)) {
+            lore = TooltipLayout.recolor(tooltip.current, lore);
         } else if (TooltipLayout.differsOnlyInTime(tooltip.current, lore)) {
             lore = tooltip.current;
         } else if (tooltip.isFormer(lore)) {
@@ -167,7 +184,7 @@ public class TooltipService {
         Tooltip tooltip = tooltips.get(id);
 
         if (tooltip != null) {
-            setLore(meta, TooltipLayout.arrange(tooltip.category, getLore(meta), tooltip.time));
+            setLore(meta, TooltipLayout.arrange(tooltip.category, getLore(meta), tooltip.time, this::paint));
         }
     }
 

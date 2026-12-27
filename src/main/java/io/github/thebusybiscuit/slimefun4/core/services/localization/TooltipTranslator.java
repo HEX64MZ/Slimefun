@@ -31,6 +31,8 @@ public class TooltipTranslator {
     private static final Pattern NUMBER = Pattern.compile("(?<![&§])\\d+(?:\\.\\d+)?");
 
     private final Map<String, String> lines = new HashMap<>();
+    // Text behind the bar is colored by the TooltipService, so only its wording matters
+    private final Map<String, String> texts = new HashMap<>();
     private final Map<String, String> prefixes = new LinkedHashMap<>();
 
     public TooltipTranslator() {
@@ -58,6 +60,7 @@ public class TooltipTranslator {
             prefixes.put(prefix, value.substring(0, value.length() - 1));
         } else {
             lines.put(simplify(color(english)), value);
+            texts.put(withoutColors(color(english)), value);
         }
     }
 
@@ -72,16 +75,17 @@ public class TooltipTranslator {
         String start = TooltipLayout.getLineStart(line);
         String text = line.substring(start.length());
 
-        if (!start.isEmpty()) {
-            // Text behind the bar is white by default
-            start += "§f";
-        }
+        boolean isText = !start.isEmpty();
 
         String translation = lines.get(simplify(text));
 
+        if (translation == null && isText) {
+            translation = texts.get(withoutColors(text));
+        }
+
         if (translation != null) {
             Matcher numbers = NUMBER.matcher(text);
-            StringBuilder builder = new StringBuilder(start);
+            StringBuilder builder = new StringBuilder();
 
             for (char c : translation.toCharArray()) {
                 if (c == '#' && numbers.find()) {
@@ -91,16 +95,32 @@ public class TooltipTranslator {
                 }
             }
 
-            return builder.toString();
+            return isText ? paint(start, builder.toString()) : builder.toString();
         }
 
         for (Map.Entry<String, String> entry : prefixes.entrySet()) {
             if (text.startsWith(entry.getKey())) {
-                return start + entry.getValue() + text.substring(entry.getKey().length());
+                return entry.getValue() + text.substring(entry.getKey().length());
+            }
+
+            String plain = ChatColor.stripColor(text);
+            String prefix = ChatColor.stripColor(entry.getKey());
+
+            if (isText && plain.startsWith(prefix)) {
+                return paint(start, entry.getValue() + plain.substring(prefix.length()));
             }
         }
 
         return line;
+    }
+
+    private static @Nonnull String paint(@Nonnull String start, @Nonnull String text) {
+        // Text behind the bar is white by default
+        return start + "§f" + Slimefun.getTooltipService().paint(text);
+    }
+
+    private static @Nonnull String withoutColors(@Nonnull String text) {
+        return NUMBER.matcher(ChatColor.stripColor(text)).replaceAll("#");
     }
 
     /**

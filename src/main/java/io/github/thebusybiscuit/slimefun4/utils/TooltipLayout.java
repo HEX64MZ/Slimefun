@@ -4,8 +4,10 @@ import io.github.thebusybiscuit.slimefun4.core.attributes.MachineTier;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineType;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -55,11 +57,16 @@ public final class TooltipLayout {
      *            The original lore
      * @param time
      *            The text to show after "Takes", or null if this item has no timed action
+     * @param painter
+     *            Sets the colors of a line of text, values keep their own colors
      *
      * @return The arranged lore
      */
     public static @Nonnull List<String> arrange(
-            @Nonnull String category, @Nonnull List<String> lore, @Nullable String time) {
+            @Nonnull String category,
+            @Nonnull List<String> lore,
+            @Nullable String time,
+            @Nonnull UnaryOperator<String> painter) {
         List<String> body = new ArrayList<>();
         boolean insideParagraph = false;
         boolean timeAdded = time == null;
@@ -85,7 +92,7 @@ public final class TooltipLayout {
                 body.add(line);
                 insideParagraph = false;
             } else {
-                body.add((insideParagraph ? INDENT : BAR) + line);
+                body.add((insideParagraph ? INDENT : BAR) + painter.apply(line));
                 insideParagraph = true;
             }
         }
@@ -129,6 +136,37 @@ public final class TooltipLayout {
      * Checks whether a lore is the given original lore, ignoring stored values such as the charge.
      */
     public static boolean isOriginal(@Nonnull List<String> original, @Nonnull List<String> lore) {
+        return matches(original, lore, false);
+    }
+
+    /**
+     * The same as {@link #isOriginal(List, List)}, but the colors can be different too.
+     */
+    public static boolean hasSameText(@Nonnull List<String> original, @Nonnull List<String> lore) {
+        return matches(original, lore, true);
+    }
+
+    /**
+     * Gives a lore with the same text the colors of the current one. Stored values and added lines are kept.
+     */
+    public static @Nonnull List<String> recolor(@Nonnull List<String> current, @Nonnull List<String> lore) {
+        Iterator<String> lines = withoutAddedLines(current).iterator();
+        List<String> result = new ArrayList<>(lore.size());
+
+        for (String line : lore) {
+            if (isAddedLine(line)) {
+                result.add(line);
+            } else {
+                String currentLine = lines.next();
+                result.add(isValue(line) ? line : currentLine);
+            }
+        }
+
+        return result;
+    }
+
+    private static boolean matches(
+            @Nonnull List<String> original, @Nonnull List<String> lore, boolean ignoreColors) {
         List<String> expected = withoutAddedLines(original);
         List<String> actual = withoutAddedLines(lore);
 
@@ -143,7 +181,9 @@ public final class TooltipLayout {
             // The Tome of Knowledge Sharing stores its owner in an empty line
             boolean isValue = (isValue(a) || a.isEmpty()) && isValue(b);
 
-            if (!a.equals(b) && !isValue) {
+            boolean isSame = ignoreColors ? strip(a).equals(strip(b)) : a.equals(b);
+
+            if (!isSame && !isValue) {
                 return false;
             }
         }
@@ -152,7 +192,7 @@ public final class TooltipLayout {
     }
 
     /**
-     * Checks whether two arranged lores only differ in the time they show.
+     * Checks whether two arranged lores only differ in the time they show and in their colors.
      */
     public static boolean differsOnlyInTime(@Nonnull List<String> first, @Nonnull List<String> second) {
         return !first.equals(second) && withoutTime(first).equals(withoutTime(second));
@@ -168,13 +208,19 @@ public final class TooltipLayout {
         String prefix = strip(TIME_PREFIX);
         List<String> lines = new ArrayList<>(lore);
         lines.removeIf(line -> strip(line).startsWith(prefix));
+        lines.replaceAll(TooltipLayout::strip);
         return lines;
     }
 
     private static @Nonnull List<String> withoutAddedLines(@Nonnull List<String> lore) {
         List<String> lines = new ArrayList<>(lore);
-        lines.removeIf(line -> strip(line).startsWith(MODE_PREFIX) || strip(line).equals(SOULBOUND));
+        lines.removeIf(TooltipLayout::isAddedLine);
         return lines;
+    }
+
+    private static boolean isAddedLine(@Nonnull String line) {
+        String text = strip(line);
+        return text.startsWith(MODE_PREFIX) || text.equals(SOULBOUND);
     }
 
     /**
