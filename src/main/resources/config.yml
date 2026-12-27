@@ -81,6 +81,10 @@ networks:
   cargo-ticker-delay: 0
   enable-visualizer: true
   delete-excess-items: false
+  # What a cargo input node does if its first item has nowhere to go
+  # true: skip it and try the next item
+  # false: wait, everything behind that item waits too (some farms rely on this)
+  cargo-skip-blocked-items: true
 
 talismans:
   use-actionbar: true

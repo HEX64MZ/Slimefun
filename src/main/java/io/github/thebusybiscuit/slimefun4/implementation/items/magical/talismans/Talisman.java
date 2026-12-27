@@ -1,9 +1,12 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.magical.talismans;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -12,6 +15,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import org.apache.commons.lang.Validate;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
@@ -24,6 +28,7 @@ import org.bukkit.event.entity.EntityEvent;
 import org.bukkit.event.player.PlayerEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.potion.PotionEffect;
 
 import io.github.bakedlibs.dough.items.ItemStackFactory;
@@ -32,6 +37,7 @@ import io.github.thebusybiscuit.slimefun4.api.events.TalismanActivateEvent;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
+import io.github.thebusybiscuit.slimefun4.api.player.EnderChestProvider;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.api.researches.Research;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
@@ -42,6 +48,9 @@ public class Talisman extends SlimefunItem {
 
     protected static final ItemGroup TALISMANS_ITEMGROUP = new ItemGroup(new NamespacedKey(Slimefun.instance(), "talismans"), ItemStackFactory.create(SlimefunItems.COMMON_TALISMAN.item(), "&7Talismans - &aTier I"), 2);
     private static final String WIKI_PAGE = "Talismans";
+
+    /** The materials used by any {@link Talisman}, to quickly rule out other items */
+    static final Set<Material> TYPES = EnumSet.noneOf(Material.class);
 
     private final SlimefunItemStack enderTalisman;
 
@@ -96,6 +105,7 @@ public class Talisman extends SlimefunItem {
             PotionEffect... effects) {
         super(itemGroup, item, RecipeType.MAGIC_WORKBENCH, recipe, ItemStackFactory.create(item, consumable ? 4 : 1));
 
+        TYPES.add(item.getType());
         this.consumable = consumable;
         this.cancel = cancelEvent;
         this.suffix = messageSuffix;
@@ -110,10 +120,7 @@ public class Talisman extends SlimefunItem {
             lore.add("");
 
             for (String line : getItem().getItemMeta().getLore()) {
-                if (line.contains("Backpack")) {
-                    line = line.replace("Backpack", "Ender Chest");
-                }
-                lore.add(line);
+                lore.add(line.replace("Backpack", "Ender Chest").replace("Works in: §bInventory", "Works in: §bEnder Chest"));
             }
 
             enderTalisman =
@@ -145,6 +152,13 @@ public class Talisman extends SlimefunItem {
     @Nonnull
     public PotionEffect[] getEffects() {
         return effects;
+    }
+
+    /**
+     * Whether this {@link Talisman} would work for the {@link Player}, without telling them if not.
+     */
+    boolean isUsableBy(@Nonnull Player p) {
+        return canUse(p, false);
     }
 
     protected boolean isEventCancelled() {
@@ -226,27 +240,54 @@ public class Talisman extends SlimefunItem {
             }
 
             EnderTalisman enderTalisman = enderTalismanItem.getItem(EnderTalisman.class);
-            if (enderTalisman != null && SlimefunUtils.containsSimilarItem(p.getEnderChest(), enderTalismanItem.item(), true)) {
+            if (enderTalisman == null) {
+                return false;
+            }
+
+            ItemStack enderItem = enderTalismanItem.item();
+            if (SlimefunUtils.containsSimilarItem(p.getEnderChest(), enderItem, true)) {
                 if (talisman.canUse(p, true)) {
-                    activateTalisman(e, p, p.getEnderChest(), enderTalisman, enderTalismanItem.item(), sendMessage);
+                    activateTalisman(e, p, p.getEnderChest(), enderTalisman, enderItem, sendMessage);
                     return true;
                 } else {
                     return false;
                 }
-            } else {
-                return false;
             }
+
+            // The Ender Chest may be managed by another plugin
+            Predicate<ItemStack> filter = stack -> SlimefunUtils.isItemSimilar(stack, enderItem, true, false);
+            for (RegisteredServiceProvider<EnderChestProvider> service :
+                    Bukkit.getServicesManager().getRegistrations(EnderChestProvider.class)) {
+                EnderChestProvider provider = service.getProvider();
+
+                if (provider.contains(p, filter)) {
+                    if (talisman.canUse(p, true)) {
+                        activateTalisman(e, p, () -> provider.removeOne(p, filter), enderTalisman, enderItem, sendMessage);
+                        return true;
+                    } else {
+                        return false;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 
     @ParametersAreNonnullByDefault
     private static void activateTalisman(
             Event e, Player p, Inventory inv, Talisman talisman, ItemStack talismanItem, boolean sendMessage) {
+        activateTalisman(e, p, () -> consumeItem(inv, talismanItem), talisman, talismanItem, sendMessage);
+    }
+
+    @ParametersAreNonnullByDefault
+    private static void activateTalisman(
+            Event e, Player p, Runnable consume, Talisman talisman, ItemStack talismanItem, boolean sendMessage) {
         TalismanActivateEvent talismanEvent = new TalismanActivateEvent(p, talisman, talismanItem);
         Bukkit.getPluginManager().callEvent(talismanEvent);
         if (!talismanEvent.isCancelled()) {
-            if (!talismanEvent.preventsConsumption()) {
-                consumeItem(inv, talisman, talismanItem);
+            if (talisman.isConsumable() && !talismanEvent.preventsConsumption()) {
+                consume.run();
             }
 
             applyTalismanEffects(p, talisman);
@@ -259,17 +300,15 @@ public class Talisman extends SlimefunItem {
     }
 
     @ParametersAreNonnullByDefault
-    private static void consumeItem(Inventory inv, Talisman talisman, ItemStack talismanItem) {
-        if (talisman.isConsumable()) {
-            ItemStack[] contents = inv.getContents();
+    private static void consumeItem(Inventory inv, ItemStack talismanItem) {
+        ItemStack[] contents = inv.getContents();
 
-            for (int i = 0; i < contents.length; i++) {
-                ItemStack item = contents[i];
+        for (int i = 0; i < contents.length; i++) {
+            ItemStack item = contents[i];
 
-                if (SlimefunUtils.isItemSimilar(item, talismanItem, true, false)) {
-                    ItemUtils.consumeItem(item, false);
-                    return;
-                }
+            if (SlimefunUtils.isItemSimilar(item, talismanItem, true, false)) {
+                ItemUtils.consumeItem(item, false);
+                return;
             }
         }
     }

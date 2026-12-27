@@ -160,10 +160,20 @@ public class TooltipPackets implements Listener {
                 pipeline.remove(HANDLER);
             }
 
-            p.updateInventory();
+            resendItems(p);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError x) {
             fail(x);
         }
+    }
+
+    /**
+     * {@link Player#updateInventory()} only covers the open menu, which does not include worn armor.
+     */
+    private static void resendItems(@Nonnull Player p) throws ReflectiveOperationException {
+        Object handle = p.getClass().getMethod("getHandle").invoke(p);
+        Object inventory = handle.getClass().getField("inventoryMenu").get(handle);
+        inventory.getClass().getMethod("sendAllDataToRemote").invoke(inventory);
+        p.updateInventory();
     }
 
     private static @Nonnull Channel getChannel(@Nonnull Player p) throws ReflectiveOperationException {

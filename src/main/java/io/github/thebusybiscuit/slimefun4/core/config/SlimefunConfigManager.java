@@ -48,6 +48,9 @@ public class SlimefunConfigManager {
     private boolean talismanActionBarMessages;
 
     @Getter
+    private boolean cargoSkippingBlockedItems;
+
+    @Getter
     private boolean useMoneyUnlock;
 
     @Getter
@@ -125,6 +128,9 @@ public class SlimefunConfigManager {
 
             pluginConfig.setDefaultValue("researches.currency-cost-convert-rate", 25.0);
             researchCurrencyCostConvertRate = pluginConfig.getDouble("researches.currency-cost-convert-rate");
+
+            pluginConfig.setDefaultValue("networks.cargo-skip-blocked-items", true);
+            cargoSkippingBlockedItems = pluginConfig.getBoolean("networks.cargo-skip-blocked-items");
 
             pluginConfig.setDefaultValue("researches.auto-convert", false);
             researchAutoConvert = pluginConfig.getBoolean("researches.auto-convert");
