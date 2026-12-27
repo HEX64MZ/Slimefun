@@ -392,8 +392,8 @@ public class TalismanListener implements Listener {
                 for (Item drop : drops) {
                     ItemStack droppedItem = drop.getItemStack();
 
-                    // We do not want to dupe blocks
-                    if (!droppedItem.getType().isBlock()) {
+                    // We do not want to dupe blocks. Wheat shares its Material with the crop, but cannot be placed
+                    if (!droppedItem.getType().isBlock() || droppedItem.getType() == Material.WHEAT) {
                         int amount = Math.max(1, (dropAmount * 2) - droppedItem.getAmount());
                         e.getBlock()
                                 .getWorld()

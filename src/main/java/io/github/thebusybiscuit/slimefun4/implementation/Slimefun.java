@@ -137,6 +137,7 @@ import io.github.thebusybiscuit.slimefun4.implementation.setup.PostSetup;
 import io.github.thebusybiscuit.slimefun4.implementation.setup.ResearchSetup;
 import io.github.thebusybiscuit.slimefun4.implementation.setup.SlimefunItemSetup;
 import io.github.thebusybiscuit.slimefun4.implementation.setup.StartupBanner;
+import io.github.thebusybiscuit.slimefun4.implementation.items.magical.talismans.TalismanPowersTask;
 import io.github.thebusybiscuit.slimefun4.implementation.tasks.SlimefunStartupTask;
 import io.github.thebusybiscuit.slimefun4.implementation.tasks.TickerTask;
 import io.github.thebusybiscuit.slimefun4.implementation.tasks.armor.RadiationTask;
@@ -734,6 +735,7 @@ public final class Slimefun extends JavaPlugin implements SlimefunAddon, ICompat
         new HopperListener(this);
         new CrateKeyListener(this);
         new TalismanListener(this);
+        new TalismanPowersTask().start(this);
         new SoulboundListener(this);
         new AutoCrafterListener(this);
         new SlimefunItemHitListener(this);

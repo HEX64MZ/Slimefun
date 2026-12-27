@@ -271,6 +271,9 @@ messages:
       lowered some other Enchantment Levels
     caveman: '&a&oYour talisman gave you haste'
     wise: '&a&oYour talisman has doubled your experience drops'
+  talisman-powers:
+    applied: '%talisman% &a&opowers were applied'
+    removed: '%talisman% &c&opowers were removed'
   soulbound-rune:
     fail: '&cYou can only bind one item to your soul at a time.'
     success: >-
