@@ -9,7 +9,7 @@
 
     <!-- Our default version will be SNAPSHOT, this will prevent auto updates -->
     <!-- from overriding our local test file -->
-    <version>SlimefunUnited4.11-alpha3</version>
+    <version>SlimefunUnited4.11-alpha3-lava-reserve</version>
     <inceptionYear>2013</inceptionYear>
     <packaging>jar</packaging>
 

@@ -16,7 +16,7 @@ It still loads as `Slimefun`, so addons work as usual. HxSlime is only the name 
 - Faster cargo networks and item checks
 - `/sf androidstatus` for checking Androids
 - Startup summary in the console
-- Miner Androids can hold 15 spare lava buckets as fuel (in the source, not yet in the released jar)
+- Miner Androids can hold 15 spare lava buckets as fuel
 
 ## Commands
 
