@@ -1,7 +1,5 @@
 package io.github.thebusybiscuit.slimefun4.core.networks.cargo;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.function.ObjIntConsumer;
 import java.util.function.UnaryOperator;
@@ -215,14 +213,16 @@ final class CargoUtils {
     }
 
     /**
-     * Tries eligible slots in order until at least one item was delivered.
+     * Offers the first stack that matches the filter, and only that one.
+     * If it cannot be delivered, then nothing else is tried until the next run. Farms rely on a
+     * blocked item holding back everything behind it, so do not skip to another slot here.
      *
      * @param deliver
      *            Delivers the given stack and returns what did not fit, or null
      * @param restore
      *            Puts a remainder back into the given slot of a vanilla inventory
      */
-    static void withdrawUntilTransferred(CargoEndpoint input, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
+    static void transferFirstMatch(CargoEndpoint input, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
         DirtyChestMenu menu = input.getMenu();
 
         if (menu != null) {
@@ -234,12 +234,10 @@ final class CargoUtils {
                 }
             }
 
-            List<ItemStack> refused = new ArrayList<>();
-
             for (int slot : menu.getPreset().getSlotsAccessedByItemTransport(menu, ItemTransportFlow.WITHDRAW, null)) {
                 ItemStack is = menu.getItemInSlot(slot);
 
-                if (!containsEqual(refused, is) && input.matchesFilter(is, new WrappedStack())) {
+                if (input.matchesFilter(is, new WrappedStack())) {
                     /*
                      * Machines tick on another thread. If we emptied the slot before knowing whether
                      * the item can be delivered, the machine could refill it in the meantime and the
@@ -251,10 +249,9 @@ final class CargoUtils {
 
                     if (delivered > 0) {
                         takeFromSlot(menu, slot, delivered);
-                        return;
                     }
 
-                    refused.add(rest);
+                    return;
                 }
             }
         } else {
@@ -280,24 +277,6 @@ final class CargoUtils {
         return handlers.getRegisteredListeners().length > 0;
     }
 
-    /**
-     * If no destination took any of a stack, then offering the very same stack from another slot
-     * right after that is pointless. This matters for full networks, where nothing can be moved.
-     */
-    private static boolean containsEqual(@Nonnull List<ItemStack> refused, @Nullable ItemStack item) {
-        if (item == null) {
-            return false;
-        }
-
-        for (ItemStack other : refused) {
-            if (other.getAmount() == item.getAmount() && other.getType() == item.getType() && other.isSimilar(item)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static void takeFromSlot(DirtyChestMenu menu, int slot, int amount) {
         // Read the slot again, its amount may have changed since the item was offered
         ItemStack current = menu.getItemInSlot(slot);
@@ -315,27 +294,18 @@ final class CargoUtils {
         int minSlot = range[0];
         int maxSlot = range[1];
 
-        List<ItemStack> refused = new ArrayList<>();
-
         for (int slot = minSlot; slot < maxSlot; slot++) {
             ItemStack item = inv.getItem(slot);
 
-            if (!containsEqual(refused, item) && input.matchesFilter(item, new WrappedStack())) {
-                int offered = item.getAmount();
+            if (input.matchesFilter(item, new WrappedStack())) {
                 inv.setItem(slot, null);
                 ItemStack rest = deliver.apply(item);
 
-                if (rest == null) {
-                    return;
+                if (rest != null) {
+                    restore.accept(rest, slot);
                 }
 
-                boolean transferred = rest.getAmount() < offered;
-                refused.add(rest.clone());
-                restore.accept(rest, slot);
-
-                if (transferred) {
-                    return;
-                }
+                return;
             }
         }
     }

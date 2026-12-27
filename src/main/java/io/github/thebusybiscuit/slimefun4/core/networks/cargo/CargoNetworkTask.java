@@ -102,7 +102,7 @@ class CargoNetworkTask implements Runnable {
             return;
         }
 
-        CargoUtils.withdrawUntilTransferred(
+        CargoUtils.transferFirstMatch(
                 input,
                 stack -> distributeItem(stack, input.getLocation(), destinations),
                 (rest, slot) -> insertItem(input.getTarget(), slot, rest));
