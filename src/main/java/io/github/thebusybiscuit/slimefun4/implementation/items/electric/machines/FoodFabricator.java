@@ -1,5 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.electric.machines;
 
+import javax.annotation.Nonnull;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 
@@ -42,4 +43,8 @@ public class FoodFabricator extends AContainer {
         return new ItemStack(Material.GOLDEN_HOE);
     }
 
+    @Override
+    protected @Nonnull String getActionName() {
+        return "to craft";
+    }
 }

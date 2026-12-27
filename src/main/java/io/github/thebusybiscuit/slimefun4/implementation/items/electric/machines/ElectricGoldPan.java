@@ -5,6 +5,7 @@ import io.github.thebusybiscuit.slimefun4.api.items.ItemSetting;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.RecipeDisplayItem;
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
 import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
 import io.github.thebusybiscuit.slimefun4.implementation.items.tools.GoldPan;
 import io.github.thebusybiscuit.slimefun4.implementation.items.tools.NetherGoldPan;
@@ -121,5 +122,10 @@ public class ElectricGoldPan extends AContainer implements RecipeDisplayItem {
     @Override
     public @Nonnull String getMachineIdentifier() {
         return "ELECTRIC_GOLD_PAN";
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return new ActionTime(3 / getSpeed() * 2, 4 / getSpeed() * 2, "to pan");
     }
 }

@@ -6,6 +6,7 @@ import io.github.thebusybiscuit.slimefun4.api.items.ItemSetting;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.items.settings.IntRangeSetting;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
 import java.util.HashMap;
 import java.util.Map;
 import javax.annotation.Nonnull;
@@ -193,5 +194,10 @@ public class BookBinder extends AContainer {
                 return highestLevel;
             }
         }
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofRecipeSeconds(25 / getSpeed(), "per enchantment");
     }
 }

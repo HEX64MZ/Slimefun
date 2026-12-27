@@ -8,8 +8,10 @@ import io.github.thebusybiscuit.slimefun4.api.items.ItemSetting;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
 import java.util.HashMap;
 import java.util.Map;
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.MachineRecipe;
@@ -182,5 +184,10 @@ public class AutoEnchanter extends AbstractEnchantmentMachine {
     @Override
     public String getMachineIdentifier() {
         return "AUTO_ENCHANTER";
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofRecipeSeconds(75 / getSpeed(), "per enchantment");
     }
 }

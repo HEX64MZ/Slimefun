@@ -1,5 +1,7 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.geo;
 
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
+import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.OptionalInt;
@@ -56,7 +58,7 @@ public class GEOMiner extends SlimefunItem
                 InventoryBlock,
                 HologramOwner,
                 MachineProcessHolder<GEOMiningOperation>,
-                NotDiagonallyRotatable {
+                NotDiagonallyRotatable, TimedMachine {
 
     private static final int[] BORDER = { 0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 26, 27, 35, 36, 44, 45, 53 };
     private static final int[] OUTPUT_BORDER = { 19, 20, 21, 22, 23, 24, 25, 28, 34, 37, 43, 46, 47, 48, 49, 50, 51, 52 };
@@ -371,5 +373,10 @@ public class GEOMiner extends SlimefunItem
         }
 
         updateHologram(b, "&7Mining complete");
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofTicks((PROCESSING_TIME + getSpeed() - 1) / getSpeed(), "to mine");
     }
 }

@@ -10,6 +10,7 @@ import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
 import java.util.ArrayList;
 import java.util.List;
+import javax.annotation.Nonnull;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.AContainer;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.MachineRecipe;
 import org.bukkit.Material;
@@ -62,5 +63,10 @@ public class ElectricIngotPulverizer extends AContainer implements RecipeDisplay
     @Override
     public String getMachineIdentifier() {
         return "ELECTRIC_INGOT_PULVERIZER";
+    }
+
+    @Override
+    protected @Nonnull String getActionName() {
+        return "to pulverize";
     }
 }

@@ -5,16 +5,19 @@ import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
+import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
 import io.github.thebusybiscuit.slimefun4.implementation.items.misc.OrganicFertilizer;
 import io.github.thebusybiscuit.slimefun4.utils.compatibility.VersionedParticle;
 import io.github.thebusybiscuit.slimefun4.utils.tags.SlimefunTag;
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.inventory.ItemStack;
 
-public abstract class CropGrowthAccelerator extends AbstractGrowthAccelerator {
+public abstract class CropGrowthAccelerator extends AbstractGrowthAccelerator implements TimedMachine {
     protected CropGrowthAccelerator(
             ItemGroup itemGroup, SlimefunItemStack item, RecipeType recipeType, ItemStack[] recipe) {
         super(itemGroup, item, recipeType, recipe);
@@ -78,5 +81,10 @@ public abstract class CropGrowthAccelerator extends AbstractGrowthAccelerator {
 
     protected boolean isFertilizer(@Nullable ItemStack item) {
         return SlimefunItem.getByItem(item) instanceof OrganicFertilizer;
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofTicks(1, "per growth stage");
     }
 }

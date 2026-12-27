@@ -15,6 +15,8 @@ import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.EnergyNetComponent;
 import io.github.thebusybiscuit.slimefun4.core.handlers.BlockBreakHandler;
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
+import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
 import io.github.thebusybiscuit.slimefun4.core.networks.energy.EnergyNetComponentType;
 import io.github.thebusybiscuit.slimefun4.core.services.sounds.SoundEffect;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
@@ -70,7 +72,7 @@ import org.bukkit.inventory.ShapelessRecipe;
  * @see EnhancedAutoCrafter
  *
  */
-public abstract class AbstractAutoCrafter extends SlimefunItem implements EnergyNetComponent {
+public abstract class AbstractAutoCrafter extends SlimefunItem implements EnergyNetComponent, TimedMachine {
 
     private final String WIKI_PAGE = "Auto-Crafter";
 
@@ -726,5 +728,10 @@ public abstract class AbstractAutoCrafter extends SlimefunItem implements Energy
             }
         }
         return itemInRecipe.size();
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofTicks(1, "to craft");
     }
 }

@@ -1,5 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.electric.machines;
 
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
 import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 
@@ -91,4 +92,8 @@ public class ElectricDustWasher extends AContainer {
         return "ELECTRIC_DUST_WASHER";
     }
 
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofRecipeSeconds(4 / getSpeed(), "to wash");
+    }
 }

@@ -147,4 +147,8 @@ public class ElectricSmeltery extends AContainer implements NotHopperable {
         return "ELECTRIC_SMELTERY";
     }
 
+    @Override
+    protected @Nonnull String getActionName() {
+        return "to smelt";
+    }
 }

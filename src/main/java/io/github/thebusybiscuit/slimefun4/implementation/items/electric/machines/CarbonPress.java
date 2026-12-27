@@ -1,5 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.electric.machines;
 
+import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 import org.bukkit.Material;
@@ -42,4 +43,8 @@ public class CarbonPress extends AContainer implements RecipeDisplayItem {
         return new ItemStack(Material.DIAMOND_PICKAXE);
     }
 
+    @Override
+    protected @Nonnull String getActionName() {
+        return "to compress";
+    }
 }

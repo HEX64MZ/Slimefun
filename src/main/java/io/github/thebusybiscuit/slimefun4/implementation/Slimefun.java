@@ -64,6 +64,8 @@ import io.github.thebusybiscuit.slimefun4.core.services.MinecraftRecipeService;
 import io.github.thebusybiscuit.slimefun4.core.services.PerWorldSettingsService;
 import io.github.thebusybiscuit.slimefun4.core.services.PermissionsService;
 import io.github.thebusybiscuit.slimefun4.core.services.ThreadService;
+import io.github.thebusybiscuit.slimefun4.core.services.TooltipService;
+import io.github.thebusybiscuit.slimefun4.core.services.localization.TooltipPackets;
 import io.github.thebusybiscuit.slimefun4.core.services.UpdaterService;
 import io.github.thebusybiscuit.slimefun4.core.services.github.GitHubService;
 import io.github.thebusybiscuit.slimefun4.core.services.holograms.HologramsService;
@@ -112,6 +114,7 @@ import io.github.thebusybiscuit.slimefun4.implementation.listeners.SlimefunItemH
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.SlimefunItemInteractListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.SoulboundListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.TalismanListener;
+import io.github.thebusybiscuit.slimefun4.implementation.listeners.TooltipListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.VersionedMiddleClickListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.VillagerTradingListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.crafting.AnvilListener;
@@ -186,6 +189,8 @@ public final class Slimefun extends JavaPlugin implements SlimefunAddon, ICompat
     private PlayerChatCatcher chatCatcher;
 
     // Services - Systems that fulfill certain tasks, treat them as a black box
+    private final TooltipService tooltipService = new TooltipService();
+    private final TooltipPackets tooltipPackets = new TooltipPackets(this, tooltipService);
     private final CustomItemDataService itemDataService = new CustomItemDataService(this, "slimefun_item");
     private final BlockDataService blockDataService = new BlockDataService(this, "slimefun_block");
     private final CustomTextureService textureService = new CustomTextureService(new Config(this, "item-models.yml"));
@@ -503,6 +508,7 @@ public final class Slimefun extends JavaPlugin implements SlimefunAddon, ICompat
             return;
         }
 
+        tooltipPackets.unregister();
         SlimefunExtended.shutdown();
         getSQLProfiler().shutdown();
 
@@ -758,6 +764,8 @@ public final class Slimefun extends JavaPlugin implements SlimefunAddon, ICompat
 
         // Clear the Slimefun Guide History upon Player Leaving
         new PlayerProfileListener(this);
+        new TooltipListener(this, tooltipService);
+        tooltipPackets.register();
     }
 
     /**
@@ -904,6 +912,11 @@ public final class Slimefun extends JavaPlugin implements SlimefunAddon, ICompat
     public static @Nonnull MinecraftRecipeService getMinecraftRecipeService() {
         validateInstance();
         return instance.recipeService;
+    }
+
+    public static @Nonnull TooltipService getTooltipService() {
+        validateInstance();
+        return instance.tooltipService;
     }
 
     public static @Nonnull CustomItemDataService getItemDataService() {

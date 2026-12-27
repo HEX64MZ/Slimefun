@@ -46,16 +46,17 @@ public class KnowledgeTome extends SimpleSlimefunItem<ItemUseHandler> {
 
             ItemMeta im = item.getItemMeta();
             List<String> lore = im.getLore();
+            int ownerLine = getOwnerLine(lore);
 
-            if (lore.get(1).isEmpty()) {
-                lore.set(0, ChatColors.color("&7Owner: &b" + p.getName()));
-                lore.set(1, ChatColor.BLACK + "" + p.getUniqueId());
+            // The line below the owner holds their id
+            if (lore.get(ownerLine + 1).isEmpty()) {
+                lore.set(ownerLine, ChatColors.color("&7Owner: &b" + p.getName()));
+                lore.set(ownerLine + 1, ChatColor.BLACK + "" + p.getUniqueId());
                 im.setLore(lore);
                 item.setItemMeta(im);
                 SoundEffect.TOME_OF_KNOWLEDGE_USE_SOUND.playFor(p);
             } else {
-                UUID uuid = UUID.fromString(
-                        ChatColor.stripColor(item.getItemMeta().getLore().get(1)));
+                UUID uuid = UUID.fromString(ChatColor.stripColor(lore.get(ownerLine + 1)));
 
                 if (p.getUniqueId().equals(uuid)) {
                     Slimefun.getLocalization().sendMessage(p, "messages.no-tome-yourself");
@@ -75,5 +76,15 @@ public class KnowledgeTome extends SimpleSlimefunItem<ItemUseHandler> {
                 }
             }
         };
+    }
+
+    private static int getOwnerLine(@Nonnull List<String> lore) {
+        for (int i = 0; i < lore.size() - 1; i++) {
+            if (ChatColor.stripColor(lore.get(i)).startsWith("Owner: ")) {
+                return i;
+            }
+        }
+
+        return 0;
     }
 }

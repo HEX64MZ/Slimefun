@@ -5,8 +5,11 @@ import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
+import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
 import io.github.thebusybiscuit.slimefun4.implementation.items.misc.OrganicFood;
 import io.github.thebusybiscuit.slimefun4.utils.compatibility.VersionedParticle;
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
 import org.bukkit.block.Block;
@@ -15,7 +18,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.inventory.ItemStack;
 
-public class AnimalGrowthAccelerator extends AbstractGrowthAccelerator {
+public class AnimalGrowthAccelerator extends AbstractGrowthAccelerator implements TimedMachine {
 
     private static final int ENERGY_CONSUMPTION = 14;
     private static final double RADIUS = 3.0;
@@ -70,5 +73,10 @@ public class AnimalGrowthAccelerator extends AbstractGrowthAccelerator {
 
     private boolean isReadyToGrow(Entity n) {
         return n instanceof Ageable ageable && n.isValid() && !ageable.isAdult();
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofTicks(1, "per animal");
     }
 }

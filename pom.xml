@@ -400,6 +400,14 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Included in the server, used to translate item tooltips -->
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport</artifactId>
+            <version>4.1.118.Final</version>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- Development dependencies -->
         <dependency>
             <groupId>com.google.code.findbugs</groupId>

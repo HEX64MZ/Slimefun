@@ -229,7 +229,7 @@ public class ItemGroup implements Keyed {
 
             meta.setLore(Arrays.asList(
                     "",
-                    ChatColor.GRAY + "\u21E8 " + ChatColor.GREEN
+                    ChatColor.GOLD + "" + ChatColor.BOLD + "[!] " + ChatColor.YELLOW
                             + Slimefun.getLocalization().getMessage(p, "guide.tooltips.open-itemgroup")));
         });
     }

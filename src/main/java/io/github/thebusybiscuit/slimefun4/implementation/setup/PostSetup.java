@@ -59,6 +59,9 @@ public final class PostSetup {
         loadOreGrinderRecipes();
         loadSmelteryRecipes();
 
+        // All recipes and their times are known now
+        Slimefun.getTooltipService().applyAll();
+
         StartupBanner.print(started, failedItems);
 
         Slimefun.getItemCfg().save();

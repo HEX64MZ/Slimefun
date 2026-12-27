@@ -1,5 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.api.items;
 
+import io.github.thebusybiscuit.slimefun4.core.services.TooltipService;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.Collection;
@@ -24,6 +25,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.permissions.Permission;
 
 import io.github.bakedlibs.dough.collections.OptionalMap;
@@ -80,6 +82,12 @@ public class SlimefunItem implements Placeable {
      * It is immutable and should always be cloned, never used directly.
      */
     private final ItemStack itemStackTemplate;
+
+    /**
+     * The {@link SlimefunItemStack} this item was created from, usually a constant which is used to
+     * give out this item. Its lore has to match our template.
+     */
+    private final SlimefunItemStack itemStackSource;
 
     /**
      * This is a reference to the {@link SlimefunAddon} that registered this
@@ -163,6 +171,7 @@ public class SlimefunItem implements Placeable {
 
         this.itemGroup = itemGroup;
         this.itemStackTemplate = item.item();
+        this.itemStackSource = item;
         this.id = item.getItemId();
         this.recipeType = recipeType;
         this.recipe = recipe;
@@ -194,6 +203,7 @@ public class SlimefunItem implements Placeable {
 
         this.itemGroup = itemGroup;
         this.itemStackTemplate = item;
+        this.itemStackSource = null;
         this.id = id;
         this.recipeType = recipeType;
         this.recipe = recipe;
@@ -229,6 +239,30 @@ public class SlimefunItem implements Placeable {
      */
     public @Nonnull ItemStack getItem() {
         return itemStackTemplate.clone();
+    }
+
+    /**
+     * This changes the lore of this {@link SlimefunItem}, even if its {@link ItemStack} is locked already.
+     * It is only meant to be used by the {@link TooltipService}.
+     *
+     * @param lore
+     *            The new lore
+     */
+    public final void updateLore(@Nonnull List<String> lore) {
+        for (ItemStack item : new ItemStack[] {itemStackTemplate, itemStackSource}) {
+            if (item == null) {
+                continue;
+            }
+
+            ItemMeta meta = item.getItemMeta();
+            meta.setLore(lore);
+
+            if (item instanceof SlimefunItemStack stack) {
+                stack.updateItemMeta(meta);
+            } else {
+                item.setItemMeta(meta);
+            }
+        }
     }
 
     /**
@@ -520,6 +554,7 @@ public class SlimefunItem implements Placeable {
             // handle runtime-registrations / auto-loading
             if (Slimefun.getConfigManager().isAutoLoadingEnabled() && state == ItemState.ENABLED) {
                 info("Item was registered during runtime.");
+                Slimefun.getTooltipService().apply(this);
                 load();
             }
         } catch (Exception x) {

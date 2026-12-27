@@ -1,9 +1,11 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.geo;
 
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.OptionalInt;
 
+import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 import org.bukkit.Material;
@@ -123,5 +125,10 @@ public class OilPump extends AContainer implements RecipeDisplayItem, NotDiagona
         }
 
         return null;
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofRecipeSeconds(26, "to fill a bucket");
     }
 }

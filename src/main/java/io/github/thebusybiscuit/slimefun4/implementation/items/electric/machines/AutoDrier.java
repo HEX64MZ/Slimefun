@@ -10,6 +10,7 @@ import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
 import java.util.ArrayList;
 import java.util.List;
+import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.AContainer;
 import org.bukkit.Material;
@@ -112,5 +113,10 @@ public class AutoDrier extends AContainer implements RecipeDisplayItem, NotHoppe
     @Override
     public String getMachineIdentifier() {
         return "AUTO_DRIER";
+    }
+
+    @Override
+    protected @Nonnull String getActionName() {
+        return "to dry";
     }
 }
