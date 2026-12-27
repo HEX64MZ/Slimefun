@@ -1,8 +1,10 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.magical.talismans;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
@@ -13,6 +15,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import org.apache.commons.lang.Validate;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
@@ -45,6 +48,9 @@ public class Talisman extends SlimefunItem {
 
     protected static final ItemGroup TALISMANS_ITEMGROUP = new ItemGroup(new NamespacedKey(Slimefun.instance(), "talismans"), ItemStackFactory.create(SlimefunItems.COMMON_TALISMAN.item(), "&7Talismans - &aTier I"), 2);
     private static final String WIKI_PAGE = "Talismans";
+
+    /** The materials used by any {@link Talisman}, to quickly rule out other items */
+    static final Set<Material> TYPES = EnumSet.noneOf(Material.class);
 
     private final SlimefunItemStack enderTalisman;
 
@@ -99,6 +105,7 @@ public class Talisman extends SlimefunItem {
             PotionEffect... effects) {
         super(itemGroup, item, RecipeType.MAGIC_WORKBENCH, recipe, ItemStackFactory.create(item, consumable ? 4 : 1));
 
+        TYPES.add(item.getType());
         this.consumable = consumable;
         this.cancel = cancelEvent;
         this.suffix = messageSuffix;
@@ -148,6 +155,13 @@ public class Talisman extends SlimefunItem {
     @Nonnull
     public PotionEffect[] getEffects() {
         return effects;
+    }
+
+    /**
+     * Whether this {@link Talisman} would work for the {@link Player}, without telling them if not.
+     */
+    boolean isUsableBy(@Nonnull Player p) {
+        return canUse(p, false);
     }
 
     protected boolean isEventCancelled() {

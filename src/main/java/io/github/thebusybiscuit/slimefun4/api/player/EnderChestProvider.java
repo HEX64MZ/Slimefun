@@ -17,6 +17,14 @@ import org.bukkit.inventory.ItemStack;
 public interface EnderChestProvider {
 
     /**
+     * @return Whether the contents are known right now. This may be false for a moment, for example while they
+     *         are being loaded. {@link #contains(Player, Predicate)} finds nothing in the meantime.
+     */
+    default boolean isAvailable(@Nonnull Player player) {
+        return true;
+    }
+
+    /**
      * @return Whether the {@link Player}'s Ender Chest currently has an item matching the filter
      */
     boolean contains(@Nonnull Player player, @Nonnull Predicate<ItemStack> filter);
