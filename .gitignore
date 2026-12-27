@@ -1,0 +1,23 @@
+# Build output
+target/
+release/
+dependency-reduced-pom.xml
+*.class
+*.log
+
+# Secrets and backups
+.env
+.env.*
+*.bak
+*.zip
+
+# Editors and OS
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+
+*.jar
