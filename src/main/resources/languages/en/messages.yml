@@ -270,8 +270,8 @@ messages:
     caveman: '&fYour &atalisman &fgave you haste'
     wise: '&fYour &atalisman &fhas doubled your experience drops'
   talisman-powers:
-    applied: '%talisman% &fpowers were applied'
-    removed: '%talisman% &fpowers were removed'
+    applied: '%talisman% &apowers were applied'
+    removed: '%talisman% &cpowers were removed'
   soulbound-rune:
     fail: '&cYou can only bind one item to your soul at a time.'
     success: >-

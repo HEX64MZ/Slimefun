@@ -190,8 +190,8 @@ messages:
     caveman: '&fTvůj &atalisman &fti dal Spěch'
     wise: '&fTvůj &atalisman &fzdvojnásobil XP'
   talisman-powers:
-    applied: '%talisman% &fteď funguje'
-    removed: '%talisman% &fuž nefunguje'
+    applied: '%talisman% &abyl aplikován'
+    removed: '%talisman% &cbyl odebrán'
   soulbound-rune:
     fail: '&cSvou duši můžeš spoutat jen s jedním předmětem.'
     success: '&aÚspěšně jsi spoutal tento předmět se svou duši. Pokud zemřeš, předmět ti zůstane.'
