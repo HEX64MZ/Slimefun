@@ -85,11 +85,6 @@ public class ProgrammableAndroid extends SlimefunItem
 
     private static final String DEFAULT_SCRIPT = "START-TURN_LEFT-REPEAT";
     private static final int MAX_SCRIPT_LENGTH = 54;
-    private static final int FUEL_INFO_SLOT = 34;
-    private static final int FUEL_SLOT = 43;
-    // One lava bucket in the fuel slot and up to fifteen more in the reserve.
-    private static final int MINER_LAVA_RESERVE_CAPACITY = 15;
-    private static final String MINER_LAVA_RESERVE_KEY = "miner-lava-reserve";
 
     protected final List<MachineFuel> fuelTypes = new ArrayList<>();
     protected final String texture;
@@ -135,13 +130,6 @@ public class ProgrammableAndroid extends SlimefunItem
             @Override
             public void newInstance(UniversalMenu menu, Block b) {
                 var uniData = StorageCacheUtils.getUniversalBlock(menu.getUuid());
-
-                if (usesLavaReserve()) {
-                    menu.addMenuClickHandler(FUEL_INFO_SLOT, (p, slot, item, action) -> {
-                        withdrawLavaBucket(p, menu.getUuid());
-                        return false;
-                    });
-                }
 
                 menu.replaceExistingItem(
                         15, ItemStackFactory.create(HeadTexture.SCRIPT_START.getAsItemStack(), "&aStart/Continue"));
@@ -243,15 +231,8 @@ public class ProgrammableAndroid extends SlimefunItem
 
                 var menu = uniData.getMenu();
                 if (menu != null) {
-                    menu.dropItems(b.getLocation(), FUEL_SLOT);
+                    menu.dropItems(b.getLocation(), 43);
                     menu.dropItems(b.getLocation(), getOutputSlots());
-                }
-
-                if (usesLavaReserve()) {
-                    int reserve = getLavaReserve(uniData);
-                    for (int bucket = 0; bucket < reserve; bucket++) {
-                        b.getWorld().dropItemNaturally(b.getLocation(), new ItemStack(Material.LAVA_BUCKET));
-                    }
                 }
             }
         };
@@ -885,15 +866,7 @@ public class ProgrammableAndroid extends SlimefunItem
             float fuel = fuelData == null ? 0 : Float.parseFloat(fuelData);
 
             if (fuel < 0.001) {
-                if (!consumeFuel(b, menu, data) && usesLavaReserve() && !data.isPendingRemove()) {
-                    String rotation = data.getData("rotation");
-                    BlockFace facing = rotation == null ? BlockFace.NORTH : BlockFace.valueOf(rotation);
-                    Block target = b.getRelative(facing);
-                    if (target.getWorld().isChunkLoaded(target.getX() >> 4, target.getZ() >> 4)) {
-                        refuel(menu, target);
-                        consumeFuel(b, menu, data);
-                    }
-                }
+                consumeFuel(b, menu);
             } else {
                 String code = data.getData("script");
                 String[] script = CommonPatterns.DASH.split(code == null ? DEFAULT_SCRIPT : code);
@@ -1041,85 +1014,21 @@ public class ProgrammableAndroid extends SlimefunItem
             BlockState state = PaperLib.getBlockState(facedBlock, false).getState();
 
             if (state instanceof Dispenser dispenser) {
-                Inventory inventory = dispenser.getInventory();
-                SlimefunUniversalData data = usesLavaReserve() ? StorageCacheUtils.getUniversalBlock(menu.getUuid()) : null;
-                if (data != null && !data.isPendingRemove()) {
-                    storeLavaFuel(menu, inventory, data);
-                }
+                for (int slot = 0; slot < 9; slot++) {
+                    ItemStack item = dispenser.getInventory().getItem(slot);
 
-                for (int slot = 0; slot < inventory.getSize(); slot++) {
-                    ItemStack item = inventory.getItem(slot);
                     if (item != null) {
-                        insertFuel(menu, inventory, slot, menu.getItemInSlot(FUEL_SLOT), item);
+                        insertFuel(menu, dispenser.getInventory(), slot, menu.getItemInSlot(43), item);
                     }
                 }
             }
         }
     }
 
-    private boolean usesLavaReserve() {
-        return this instanceof MinerAndroid && getFuelSource() != AndroidFuelSource.LIQUID;
-    }
-
-    private int getLavaReserve(SlimefunUniversalData data) {
-        String amount = data.getData(MINER_LAVA_RESERVE_KEY);
-        return amount == null ? 0 : Integer.parseInt(amount);
-    }
-
-    private void withdrawLavaBucket(Player player, UUID androidId) {
-        var data = StorageCacheUtils.getUniversalBlock(androidId);
-        if (data == null || data.isPendingRemove()) {
-            return;
-        }
-
-        int reserve = getLavaReserve(data);
-        var inventory = player.getInventory();
-        int slot = inventory.firstEmpty();
-        if (reserve > 0 && slot >= 0) {
-            data.setData(MINER_LAVA_RESERVE_KEY, String.valueOf(reserve - 1));
-            inventory.setItem(slot, new ItemStack(Material.LAVA_BUCKET));
-        }
-    }
-
-    private void storeLavaFuel(UniversalMenu menu, Inventory inventory, SlimefunUniversalData data) {
-        int stored = getLavaReserve(data);
-        int reserve = stored;
-        ItemStack plainLava = new ItemStack(Material.LAVA_BUCKET);
-
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            ItemStack item = inventory.getItem(slot);
-            if (item == null || item.getAmount() <= 0 || !plainLava.isSimilar(item)) {
-                continue;
-            }
-
-            int take = 0;
-            ItemStack fuel = menu.getItemInSlot(FUEL_SLOT);
-            if (fuel == null || fuel.getType().isAir()) {
-                menu.replaceExistingItem(FUEL_SLOT, plainLava.clone());
-                take = 1;
-            }
-
-            int toReserve = Math.min(MINER_LAVA_RESERVE_CAPACITY - reserve, item.getAmount() - take);
-            reserve += toReserve;
-            take += toReserve;
-            if (take > 0) {
-                int remaining = item.getAmount() - take;
-                inventory.setItem(slot, remaining == 0 ? null : ItemStackFactory.create(item, remaining));
-            }
-            if (reserve == MINER_LAVA_RESERVE_CAPACITY) {
-                break;
-            }
-        }
-
-        if (reserve != stored) {
-            data.setData(MINER_LAVA_RESERVE_KEY, String.valueOf(reserve));
-        }
-    }
-
     private boolean insertFuel(
             UniversalMenu menu, Inventory dispenser, int slot, ItemStack currentFuel, ItemStack newFuel) {
         if (currentFuel == null) {
-            menu.replaceExistingItem(FUEL_SLOT, newFuel);
+            menu.replaceExistingItem(43, newFuel);
             dispenser.setItem(slot, null);
             return true;
         } else if (SlimefunUtils.isItemSimilar(newFuel, currentFuel, true, false)) {
@@ -1127,7 +1036,7 @@ public class ProgrammableAndroid extends SlimefunItem
 
             if (rest > 0) {
                 int amount = newFuel.getAmount() > rest ? rest : newFuel.getAmount();
-                menu.replaceExistingItem(FUEL_SLOT, ItemStackFactory.create(newFuel, currentFuel.getAmount() + amount));
+                menu.replaceExistingItem(43, ItemStackFactory.create(newFuel, currentFuel.getAmount() + amount));
                 ItemUtils.consumeItem(newFuel, amount, false);
             }
 
@@ -1138,51 +1047,34 @@ public class ProgrammableAndroid extends SlimefunItem
     }
 
     @ParametersAreNonnullByDefault
-    private boolean consumeFuel(Block b, UniversalMenu menu, SlimefunUniversalData data) {
-        ItemStack item = menu.getItemInSlot(FUEL_SLOT);
-        if (item != null && !item.getType().isAir()) {
+    private void consumeFuel(Block b, UniversalMenu menu) {
+        ItemStack item = menu.getItemInSlot(43);
+
+        if (item != null && item.getType() != Material.AIR) {
             for (MachineFuel fuel : fuelTypes) {
                 if (fuel.test(item)) {
-                    return burnFuel(b, menu, data, fuel, false, 0);
+                    ItemStack fuelOutput = fuel.getOutput();
+                    if (fuelOutput == null && getFuelSource() == AndroidFuelSource.LIQUID) {
+                        fuelOutput = new ItemStack(Material.BUCKET);
+                    }
+
+                    // Without room for the empty container, the fuel stays where it is.
+                    if (fuelOutput != null && !menu.fits(fuelOutput, getOutputSlots())) {
+                        return;
+                    }
+
+                    menu.consumeItem(43);
+
+                    if (fuelOutput != null) {
+                        menu.pushItem(fuelOutput.clone(), getOutputSlots());
+                    }
+
+                    int fuelLevel = fuel.getTicks();
+                    StorageCacheUtils.setData(b.getLocation(), "fuel", String.valueOf(fuelLevel));
+                    break;
                 }
             }
         }
-
-        int reserve = usesLavaReserve() ? getLavaReserve(data) : 0;
-        if (reserve > 0) {
-            ItemStack lava = new ItemStack(Material.LAVA_BUCKET);
-            for (MachineFuel fuel : fuelTypes) {
-                if (fuel.test(lava)) {
-                    return burnFuel(b, menu, data, fuel, true, reserve);
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean burnFuel(Block b, UniversalMenu menu, SlimefunUniversalData data, MachineFuel fuel,
-                             boolean fromReserve, int reserve) {
-        ItemStack fuelOutput = fuel.getOutput();
-        if (fuelOutput == null && getFuelSource() == AndroidFuelSource.LIQUID) {
-            fuelOutput = new ItemStack(Material.BUCKET);
-        }
-
-        if (fuelOutput != null && !menu.fits(fuelOutput, getOutputSlots())) {
-            return false;
-        }
-
-        if (fromReserve) {
-            data.setData(MINER_LAVA_RESERVE_KEY, String.valueOf(reserve - 1));
-        } else {
-            menu.consumeItem(FUEL_SLOT);
-        }
-
-        if (fuelOutput != null) {
-            menu.pushItem(fuelOutput.clone(), getOutputSlots());
-        }
-
-        StorageCacheUtils.setData(b.getLocation(), "fuel", String.valueOf(fuel.getTicks()));
-        return true;
     }
 
     private void constructMenu(@Nonnull UniversalMenuPreset preset) {
@@ -1205,14 +1097,7 @@ public class ProgrammableAndroid extends SlimefunItem
             });
         }
 
-        ItemStack fuelInfo = getFuelSource().getItem();
-        if (usesLavaReserve()) {
-            // The menu instance registers the handler with its Android UUID.
-            preset.addItem(FUEL_INFO_SLOT, ItemStackFactory.create(fuelInfo, "&6Lava Bucket Reserve",
-                    "&7Click to withdraw one lava bucket."));
-        } else {
-            preset.addItem(FUEL_INFO_SLOT, fuelInfo, ChestMenuUtils.getEmptyClickHandler());
-        }
+        preset.addItem(34, getFuelSource().getItem(), ChestMenuUtils.getEmptyClickHandler());
     }
 
     @ParametersAreNonnullByDefault
