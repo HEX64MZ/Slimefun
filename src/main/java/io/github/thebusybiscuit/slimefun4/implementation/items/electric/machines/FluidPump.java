@@ -1,5 +1,7 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.electric.machines;
 
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
+import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -49,7 +51,7 @@ import me.mrCookieSlime.Slimefun.api.inventory.BlockMenuPreset;
  * @author Linox
  *
  */
-public class FluidPump extends SimpleSlimefunItem<BlockTicker> implements InventoryBlock, EnergyNetComponent {
+public class FluidPump extends SimpleSlimefunItem<BlockTicker> implements InventoryBlock, EnergyNetComponent, TimedMachine {
 
     private static final int ENERGY_CONSUMPTION = 32;
     private static final int RANGE = 42;
@@ -262,5 +264,10 @@ public class FluidPump extends SimpleSlimefunItem<BlockTicker> implements Invent
                 return true;
             }
         };
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofTicks(1, "to pump");
     }
 }

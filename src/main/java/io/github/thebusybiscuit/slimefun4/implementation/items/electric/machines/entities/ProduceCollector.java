@@ -1,5 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.electric.machines.entities;
 
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -175,4 +176,8 @@ public class ProduceCollector extends AContainer implements RecipeDisplayItem {
         return new ItemStack(Material.SHEARS);
     }
 
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofRecipeSeconds(5, "to collect");
+    }
 }

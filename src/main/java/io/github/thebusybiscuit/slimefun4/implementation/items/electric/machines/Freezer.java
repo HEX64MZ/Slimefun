@@ -3,6 +3,7 @@ package io.github.thebusybiscuit.slimefun4.implementation.items.electric.machine
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 import org.bukkit.Material;
@@ -76,4 +77,8 @@ public class Freezer extends AContainer implements RecipeDisplayItem {
         return "FREEZER";
     }
 
+    @Override
+    protected @Nonnull String getActionName() {
+        return "to freeze";
+    }
 }

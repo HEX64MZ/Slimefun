@@ -1,5 +1,7 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.electric.machines.accelerators;
 
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
+import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -32,7 +34,7 @@ import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
  * @see AnimalGrowthAccelerator
  *
  */
-public class TreeGrowthAccelerator extends AbstractGrowthAccelerator {
+public class TreeGrowthAccelerator extends AbstractGrowthAccelerator implements TimedMachine {
 
     private static final int ENERGY_CONSUMPTION = 24;
     private static final int RADIUS = 9;
@@ -133,5 +135,10 @@ public class TreeGrowthAccelerator extends AbstractGrowthAccelerator {
 
     protected boolean isFertilizer(@Nullable ItemStack item) {
         return SlimefunItem.getByItem(item) instanceof OrganicFertilizer;
+    }
+
+    @Override
+    public @Nonnull ActionTime getActionTime() {
+        return ActionTime.ofTicks(1, "per sapling");
     }
 }

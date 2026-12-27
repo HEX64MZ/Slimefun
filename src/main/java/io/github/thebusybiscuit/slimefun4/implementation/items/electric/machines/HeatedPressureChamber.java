@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.AContainer;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenuPreset;
@@ -119,5 +120,10 @@ public class HeatedPressureChamber extends AContainer {
     @Override
     public String getMachineIdentifier() {
         return "HEATED_PRESSURE_CHAMBER";
+    }
+
+    @Override
+    protected @Nonnull String getActionName() {
+        return "to compress";
     }
 }

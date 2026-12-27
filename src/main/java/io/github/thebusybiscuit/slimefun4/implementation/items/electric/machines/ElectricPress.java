@@ -1,5 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.electric.machines;
 
+import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 import org.bukkit.Material;
@@ -106,5 +107,10 @@ public class ElectricPress extends AContainer implements RecipeDisplayItem, NotD
     @Override
     public String getMachineIdentifier() {
         return "ELECTRIC_PRESS";
+    }
+
+    @Override
+    protected @Nonnull String getActionName() {
+        return "to compress";
     }
 }

@@ -1,5 +1,7 @@
 package me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems;
 
+import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
+import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -7,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import org.apache.commons.lang.Validate;
 
@@ -45,7 +48,7 @@ import me.mrCookieSlime.Slimefun.api.inventory.BlockMenuPreset;
 
 // TODO: Replace this with "AbstractContainer" and "AbstractElectricalMachine" classes.
 public abstract class AContainer extends SlimefunItem
-        implements InventoryBlock, EnergyNetComponent, MachineProcessHolder<CraftingOperation> {
+        implements InventoryBlock, EnergyNetComponent, MachineProcessHolder<CraftingOperation>, TimedMachine {
 
     /**
      * The border slots for the menu layout.
@@ -492,5 +495,33 @@ public abstract class AContainer extends SlimefunItem
         if (getState() == ItemState.ENABLED) {
             registerDefaultRecipes();
         }
+    }
+
+    /**
+     * The time is taken from the recipes. Machines which create their recipes on the fly should override this.
+     */
+    @Override
+    public @Nullable ActionTime getActionTime() {
+        if (recipes.isEmpty()) {
+            return null;
+        }
+
+        int min = Integer.MAX_VALUE;
+        int max = 0;
+
+        for (MachineRecipe recipe : recipes) {
+            min = Math.min(min, recipe.getTicks());
+            max = Math.max(max, recipe.getTicks());
+        }
+
+        return new ActionTime(min, max, getActionName());
+    }
+
+    /**
+     * Describes what this machine does with an item, for example "to smelt".
+     * This is shown in the tooltip after the time it takes.
+     */
+    protected @Nonnull String getActionName() {
+        return "per action";
     }
 }
