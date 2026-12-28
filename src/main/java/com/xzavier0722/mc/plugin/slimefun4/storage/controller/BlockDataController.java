@@ -1021,6 +1021,8 @@ public class BlockDataController extends ADataController {
                         }
                     }
 
+                    // Earlier builds changed the lore of items, which would not stack
+                    Slimefun.getTooltipService().refresh(inv);
                     blockData.setBlockMenu(new BlockMenu(menuPreset, blockData.getLocation(), inv));
 
                     var content = blockData.getMenuContents();
@@ -1146,6 +1148,8 @@ public class BlockDataController extends ADataController {
                         }
                     }
 
+                    // Earlier builds changed the lore of items, which would not stack
+                    Slimefun.getTooltipService().refresh(inv);
                     uniData.setMenu(new UniversalMenu(menuPreset, uniData.getUUID(), location, inv));
 
                     var content = uniData.getMenuContents();
@@ -1639,6 +1643,8 @@ public class BlockDataController extends ADataController {
                     }
                 }
 
+                // Earlier builds changed the lore of items, which would not stack
+                Slimefun.getTooltipService().refresh(inv);
                 universalData.setMenu(new UniversalMenu(preset, universalData.getUUID(), l, inv));
 
                 var content = universalData.getMenuContents();

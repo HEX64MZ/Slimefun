@@ -259,20 +259,6 @@ public class SlimefunItemStack extends ItemStack {
         return super.setItemMeta(meta);
     }
 
-    /**
-     * This sets the {@link ItemMeta} even if this {@link SlimefunItemStack} is locked.
-     */
-    void updateItemMeta(@Nonnull ItemMeta meta) {
-        boolean wasLocked = locked;
-        locked = false;
-
-        try {
-            setItemMeta(meta);
-        } finally {
-            locked = wasLocked;
-        }
-    }
-
     @Override
     public void setType(Material type) {
         validate();

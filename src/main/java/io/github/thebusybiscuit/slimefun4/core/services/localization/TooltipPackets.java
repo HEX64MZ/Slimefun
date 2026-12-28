@@ -1,5 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.core.services.localization;
 
+import com.google.common.cache.CacheBuilder;
 import io.github.thebusybiscuit.slimefun4.api.events.PlayerLanguageChangeEvent;
 import io.github.thebusybiscuit.slimefun4.core.services.TooltipService;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
@@ -8,6 +9,8 @@ import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPipeline;
 import io.netty.channel.ChannelPromise;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ItemLore;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -33,16 +36,15 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * Shows the tooltips of Slimefun items in the {@link Language} of whoever looks at them.
+ * Shows the tooltips of Slimefun items, in the {@link Language} of whoever looks at them.
  * <p>
  * Items are passed around between players and have to stack, so the items on the server always keep
- * their english lore. Only the copy which is sent to a player is translated.
+ * their original lore. Only the copy which is sent to a player is arranged and translated.
  * Bukkit has no API for this, so the packets are accessed via reflection. Players simply see the
- * english lore if that is not possible.
+ * original lore if that is not possible.
  */
 public class TooltipPackets implements Listener {
 
@@ -67,15 +69,22 @@ public class TooltipPackets implements Listener {
     private final AtomicBoolean failed = new AtomicBoolean();
 
     private final Map<Class<?>, PacketType> packets = new HashMap<>();
+    private final Map<List<String>, ItemLore> english = createCache();
+    private final Map<List<String>, ItemLore> czech = createCache();
     private TooltipTranslator translator;
     private Class<?> itemType;
     private Method toBukkit;
+    private Method toBukkitView;
     private Method toMinecraft;
 
     public TooltipPackets(@Nonnull Slimefun plugin, @Nonnull TooltipService service) {
         this.plugin = plugin;
         this.service = service;
         this.originalLore = new NamespacedKey(plugin, "original_lore");
+    }
+
+    private static @Nonnull Map<List<String>, ItemLore> createCache() {
+        return CacheBuilder.newBuilder().maximumSize(4096).<List<String>, ItemLore>build().asMap();
     }
 
     public void register() {
@@ -85,6 +94,7 @@ public class TooltipPackets implements Listener {
             itemType = Class.forName("net.minecraft.world.item.ItemStack");
             Class<?> craftItem = Class.forName(Bukkit.getServer().getClass().getPackageName() + ".inventory.CraftItemStack");
             toBukkit = craftItem.getMethod("asBukkitCopy", itemType);
+            toBukkitView = craftItem.getMethod("asCraftMirror", itemType);
             toMinecraft = craftItem.getMethod("asNMSCopy", ItemStack.class);
 
             for (String name : PACKETS) {
@@ -130,15 +140,11 @@ public class TooltipPackets implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCreativeClick(InventoryCreativeEvent e) {
         ItemStack item = e.getCursor();
-        ItemMeta meta = item.hasItemMeta() ? item.getItemMeta() : null;
-        List<String> lore = meta == null
-                ? null
-                : meta.getPersistentDataContainer().get(originalLore, PersistentDataType.LIST.strings());
+        List<String> lore = item.getPersistentDataContainer().get(originalLore, PersistentDataType.LIST.strings());
 
         if (lore != null) {
-            meta.setLore(lore);
-            meta.getPersistentDataContainer().remove(originalLore);
-            item.setItemMeta(meta);
+            item.editPersistentDataContainer(data -> data.remove(originalLore));
+            service.setLore(item, lore);
             e.setCursor(item);
         }
     }
@@ -148,16 +154,20 @@ public class TooltipPackets implements Listener {
 
         try {
             ChannelPipeline pipeline = getChannel(p).pipeline();
-            boolean isTranslated = pipeline.get(HANDLER) != null;
+            Handler handler = (Handler) pipeline.get(HANDLER);
 
-            if (translate == isTranslated) {
-                return;
-            }
+            if (language == null) {
+                if (handler == null) {
+                    return;
+                }
 
-            if (translate) {
-                pipeline.addBefore("packet_handler", HANDLER, new Handler());
-            } else {
                 pipeline.remove(HANDLER);
+            } else if (handler == null) {
+                pipeline.addBefore("packet_handler", HANDLER, new Handler(translate));
+            } else if (handler.translate == translate) {
+                return;
+            } else {
+                handler.translate = translate;
             }
 
             resendItems(p);
@@ -183,7 +193,7 @@ public class TooltipPackets implements Listener {
         return (Channel) connection.getClass().getField("channel").get(connection);
     }
 
-    private @Nonnull Object translatePacket(@Nonnull Object packet) throws ReflectiveOperationException {
+    private @Nonnull Object rewritePacket(@Nonnull Object packet, boolean translate) throws ReflectiveOperationException {
         PacketType type = packets.get(packet.getClass());
 
         if (type == null) {
@@ -195,80 +205,77 @@ public class TooltipPackets implements Listener {
 
         for (int i = 0; i < values.length; i++) {
             Object value = type.fields[i].get(packet);
-            values[i] = value instanceof List<?> list ? translateItems(list) : translateItem(value);
+            values[i] = value instanceof List<?> list ? rewriteItems(list, translate) : rewriteItem(value, translate);
             changed |= values[i] != value;
         }
 
         return changed ? type.constructor.newInstance(values) : packet;
     }
 
-    private @Nonnull List<?> translateItems(@Nonnull List<?> items) throws ReflectiveOperationException {
+    private @Nonnull List<?> rewriteItems(@Nonnull List<?> items, boolean translate) throws ReflectiveOperationException {
         List<Object> result = new ArrayList<>(items.size());
         boolean changed = false;
 
         for (Object item : items) {
-            Object translated = translateItem(item);
-            result.add(translated);
-            changed |= translated != item;
+            Object rewritten = rewriteItem(item, translate);
+            result.add(rewritten);
+            changed |= rewritten != item;
         }
 
         return changed ? result : items;
     }
 
-    private @Nullable Object translateItem(@Nullable Object value) throws ReflectiveOperationException {
+    private @Nullable Object rewriteItem(@Nullable Object value, boolean translate) throws ReflectiveOperationException {
         if (!itemType.isInstance(value)) {
             return value;
         }
 
+        // Most items are not from Slimefun, so this only looks at them without a copy
+        List<String> tooltip = service.getTooltip((ItemStack) toBukkitView.invoke(null, value));
+
+        if (tooltip == null) {
+            return value;
+        }
+
         ItemStack item = (ItemStack) toBukkit.invoke(null, value);
-        ItemMeta meta = item.hasItemMeta() ? item.getItemMeta() : null;
-
-        if (meta == null || !meta.hasLore() || !service.hasTooltip(meta)) {
-            return value;
-        }
-
-        List<String> original = meta.getLore();
-        List<Component> lore = new ArrayList<>(meta.lore());
-        boolean changed = false;
-
-        for (int i = 0; i < original.size(); i++) {
-            String line = original.get(i);
-            String translated = translator.translate(line);
-
-            if (!translated.equals(line)) {
-                lore.set(
-                        i,
-                        SERIALIZER
-                                .deserialize(translated)
-                                .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
-                changed = true;
-            }
-        }
-
-        if (!changed) {
-            return value;
-        }
-
-        meta.lore(lore);
-        meta.getPersistentDataContainer().set(originalLore, PersistentDataType.LIST.strings(), original);
-        item.setItemMeta(meta);
+        List<String> original = service.getLines(item);
+        item.setData(DataComponentTypes.LORE, (translate ? czech : english).computeIfAbsent(tooltip, lines -> write(lines, translate)));
+        item.editPersistentDataContainer(data -> data.set(originalLore, PersistentDataType.LIST.strings(), original));
         return toMinecraft.invoke(null, item);
+    }
+
+    private @Nonnull ItemLore write(@Nonnull List<String> tooltip, boolean translate) {
+        List<Component> lines = new ArrayList<>();
+
+        for (String line : tooltip) {
+            lines.add(SERIALIZER
+                    .deserialize(translate ? translator.translate(line) : line)
+                    .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
+        }
+
+        return ItemLore.lore(lines);
     }
 
     private void fail(@Nonnull Throwable x) {
         if (failed.compareAndSet(false, true)) {
-            Slimefun.logger().log(Level.WARNING, "Could not translate item tooltips, they are shown in english", x);
+            Slimefun.logger().log(Level.WARNING, "Could not change the tooltips of items, their original lore is shown", x);
         }
     }
 
     private final class Handler extends ChannelDuplexHandler {
+
+        private volatile boolean translate;
+
+        private Handler(boolean translate) {
+            this.translate = translate;
+        }
 
         @Override
         public void write(ChannelHandlerContext context, Object message, ChannelPromise promise) throws Exception {
             Object packet = message;
 
             try {
-                packet = translatePacket(message);
+                packet = rewritePacket(message, translate);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError x) {
                 fail(x);
             }

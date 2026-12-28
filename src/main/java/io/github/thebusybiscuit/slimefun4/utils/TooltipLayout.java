@@ -4,7 +4,6 @@ import io.github.thebusybiscuit.slimefun4.core.attributes.MachineTier;
 import io.github.thebusybiscuit.slimefun4.core.attributes.MachineType;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -29,6 +28,10 @@ public final class TooltipLayout {
     private static final String MODE_PREFIX = "⇨ Mode:";
     private static final String SOULBOUND = "Soulbound";
 
+    // Black text is a hidden value, see the Tome of Knowledge Sharing
+    private static final String HIDDEN = "§0";
+
+    private static final Pattern NUMBER = Pattern.compile("[\\d.,]+");
     private static final Pattern COLORS = Pattern.compile("§.");
 
     /**
@@ -132,133 +135,88 @@ public final class TooltipLayout {
         }
     }
 
-    /**
-     * Checks whether a lore is the given original lore, ignoring stored values such as the charge.
-     */
-    public static boolean isOriginal(@Nonnull List<String> original, @Nonnull List<String> lore) {
-        return matches(original, lore, false);
-    }
-
-    /**
-     * The same as {@link #isOriginal(List, List)}, but the colors can be different too.
-     */
-    public static boolean hasSameText(@Nonnull List<String> original, @Nonnull List<String> lore) {
-        return matches(original, lore, true);
-    }
-
-    /**
-     * Gives a lore with the same text the colors of the current one. Stored values and added lines are kept.
-     */
-    public static @Nonnull List<String> recolor(@Nonnull List<String> current, @Nonnull List<String> lore) {
-        Iterator<String> lines = withoutAddedLines(current).iterator();
-        List<String> result = new ArrayList<>(lore.size());
-
-        for (String line : lore) {
-            if (isAddedLine(line)) {
-                result.add(line);
-            } else {
-                String currentLine = lines.next();
-                result.add(isValue(line) ? line : currentLine);
-            }
-        }
-
-        return result;
-    }
-
-    /**
-     * Copies a lore and fills in its placeholders, such as {@literal <Type>}, with the values of an older lore.
-     */
-    public static @Nonnull List<String> fillPlaceholders(@Nonnull List<String> current, @Nonnull List<String> lore) {
-        List<String> result = new ArrayList<>(current);
-
-        result.replaceAll(line -> {
-            int placeholder = line.indexOf('<');
-
-            if (placeholder < 0 || !isValue(line)) {
-                return line;
-            }
-
-            String label = line.substring(0, placeholder);
-            return lore.stream().filter(value -> value.startsWith(label)).findFirst().orElse(line);
-        });
-
-        return result;
-    }
-
-    private static boolean matches(
-            @Nonnull List<String> original, @Nonnull List<String> lore, boolean ignoreColors) {
-        List<String> expected = withoutAddedLines(original);
-        List<String> actual = withoutAddedLines(lore);
-
-        if (expected.size() != actual.size()) {
-            return false;
-        }
-
-        for (int i = 0; i < expected.size(); i++) {
-            String a = expected.get(i);
-            String b = actual.get(i);
-
-            // The Tome of Knowledge Sharing stores its owner in an empty line
-            boolean isValue = (isValue(a) || a.isEmpty()) && isValue(b);
-
-            boolean isSame = ignoreColors ? strip(a).equals(strip(b)) : a.equals(b);
-
-            if (!isSame && !isValue) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Checks whether two arranged lores only differ in the time they show and in their colors.
-     */
-    public static boolean differsOnlyInTime(@Nonnull List<String> first, @Nonnull List<String> second) {
-        return !first.equals(second) && withoutTime(first).equals(withoutTime(second));
-    }
-
     private static @Nonnull String timeLine(@Nonnull String time) {
         // "2s to craft" -> only the time itself is highlighted
         int end = time.indexOf("s ") + 1;
         return TIME_PREFIX + time.substring(0, end) + "§7" + time.substring(end);
     }
 
-    private static @Nonnull List<String> withoutTime(@Nonnull List<String> lore) {
-        String prefix = strip(TIME_PREFIX);
-        List<String> lines = new ArrayList<>(lore);
-        lines.removeIf(line -> strip(line).startsWith(prefix));
-        lines.replaceAll(TooltipLayout::strip);
-        return lines;
+    /**
+     * Checks whether this line was added by {@link #arrange}, so it is not part of the original lore.
+     */
+    public static boolean isTimeLine(@Nonnull String line) {
+        return strip(line).startsWith(strip(TIME_PREFIX));
     }
 
-    private static @Nonnull List<String> withoutAddedLines(@Nonnull List<String> lore) {
-        List<String> lines = new ArrayList<>(lore);
-        lines.removeIf(TooltipLayout::isAddedLine);
-        return lines;
-    }
-
-    private static boolean isAddedLine(@Nonnull String line) {
+    /**
+     * Checks whether this line was added to an item later on, for example by a Soulbound Rune.
+     */
+    public static boolean isAddedLine(@Nonnull String line) {
         String text = strip(line);
         return text.startsWith(MODE_PREFIX) || text.equals(SOULBOUND);
     }
 
     /**
-     * Returns the lines which were added to an item later on, for example by a Soulbound Rune.
+     * Returns the wording of a lore: no colors, no bars, no empty lines and no stored values.
      */
-    public static @Nonnull List<String> getAddedLines(@Nonnull List<String> lore) {
-        List<String> lines = new ArrayList<>(lore);
-        lines.removeAll(withoutAddedLines(lore));
-        return lines;
+    public static @Nonnull List<String> getText(@Nonnull List<String> lore) {
+        List<String> result = new ArrayList<>();
+
+        for (String line : lore) {
+            String text = strip(line.substring(getLineStart(line).length())).trim();
+
+            if (!text.isEmpty() && !isValue(line)) {
+                result.add(text);
+            }
+        }
+
+        return result;
     }
 
-    private static boolean isValue(@Nonnull String line) {
+    /**
+     * Replaces the default value in a lore, such as {@literal <Type>} or an empty charge, with a stored one.
+     * Values which this lore does not have are left out.
+     */
+    public static void putValue(@Nonnull List<String> lore, @Nonnull String value) {
+        String label = getLabel(value);
+
+        for (int i = 0; i < lore.size(); i++) {
+            String line = lore.get(i);
+
+            if (value.startsWith(HIDDEN)) {
+                // The Tome of Knowledge Sharing hides the id of its owner below their name
+                if (strip(line).startsWith("Owner:") && i + 1 < lore.size()) {
+                    lore.set(i + 1, value);
+                    return;
+                }
+            } else if (isValue(line) && getLabel(line).equals(label)) {
+                if (!strip(line).equals(strip(value))) {
+                    lore.set(i, value);
+                }
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * "⇨ ⚡ 5 / 50 J" and "⇨ ⚡ 0 / 50 J" are the same value, "⇨ ⚡ 16 J/s" is another one.
+     */
+    private static @Nonnull String getLabel(@Nonnull String line) {
+        String text = strip(line).trim();
+        int colon = text.indexOf(':');
+        return colon > 0 && !text.startsWith("⇨") ? text.substring(0, colon) : NUMBER.matcher(text).replaceAll("#");
+    }
+
+    /**
+     * Checks whether this line holds a value, so it can be different for every item.
+     */
+    public static boolean isValue(@Nonnull String line) {
         String text = strip(line);
-        // Black text is a hidden value, see the Tome of Knowledge Sharing
-        return line.startsWith("§0") || text.equals(SOULBOUND) || VALUE.matcher(text).matches();
+        return line.startsWith(HIDDEN) || text.equals(SOULBOUND) || VALUE.matcher(text).matches();
     }
 
-    private static @Nonnull String strip(@Nonnull String text) {
+    public static @Nonnull String strip(@Nonnull String text) {
         return COLORS.matcher(text).replaceAll("");
     }
 }
