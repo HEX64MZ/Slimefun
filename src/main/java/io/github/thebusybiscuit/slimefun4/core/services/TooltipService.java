@@ -6,6 +6,7 @@ import io.github.thebusybiscuit.slimefun4.api.player.PlayerBackpack;
 import io.github.thebusybiscuit.slimefun4.core.attributes.Rechargeable;
 import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
 import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
+import io.github.thebusybiscuit.slimefun4.core.multiblocks.MultiBlockMachine;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.items.LimitedUseItem;
 import io.github.thebusybiscuit.slimefun4.implementation.items.VanillaItem;
@@ -31,6 +32,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.AContainer;
+import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.MachineRecipe;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.block.CreatureSpawner;
@@ -45,11 +48,11 @@ import org.bukkit.persistence.PersistentDataType;
 /**
  * Knows how the tooltip of every {@link SlimefunItem} should look like, see {@link TooltipLayout}.
  * <p>
- * Items with a different lore do not stack, so the lore of an item must never change once players own
- * it. Therefore the items on the server keep their original lore and the tooltip is only shown to
- * the players, see {@link io.github.thebusybiscuit.slimefun4.core.services.localization.TooltipPackets}.
+ * New items have this tooltip as their lore. Items with a different lore do not stack, so whenever a
+ * tooltip changes, all stored items have to be updated with {@link #refresh(ItemStack)}.
+ * Czech is not stored, see {@link io.github.thebusybiscuit.slimefun4.core.services.localization.TooltipPackets}.
  * <p>
- * Some earlier builds did write the tooltip into the items, {@link #refresh(ItemStack)} reverts that.
+ * This knows the original lore of every item and the ones that earlier builds have written.
  */
 public class TooltipService {
 
@@ -61,7 +64,7 @@ public class TooltipService {
      * @param lore
      *            The lore of a new item
      * @param shown
-     *            The lore which is arranged for players, it can have another wording
+     *            The lore which is arranged as the tooltip, it can have another wording
      */
     private record Tooltip(String category, String time, ItemLore lore, List<String> lines, List<String> shown) {
 
@@ -78,6 +81,7 @@ public class TooltipService {
     private final Map<ItemLore, List<String>> lines = new ConcurrentHashMap<>();
     private final Map<CacheKey, Optional<ItemLore>> originals = new ConcurrentHashMap<>();
     private final Map<CacheKey, List<String>> arranged = new ConcurrentHashMap<>();
+    private final Map<CacheKey, ItemLore> stored = new ConcurrentHashMap<>();
     private final Set<String> changingItems = ConcurrentHashMap.newKeySet();
     private final TooltipColors colors = new TooltipColors();
 
@@ -92,7 +96,30 @@ public class TooltipService {
             }
         }
 
-        Slimefun.getRegistry().getEnabledSlimefunItems().forEach(this::apply);
+        List<SlimefunItem> items = List.copyOf(Slimefun.getRegistry().getEnabledSlimefunItems());
+        items.forEach(this::apply);
+
+        // New items have the tooltip from the start, the same goes for everything that recipes give out
+        for (SlimefunItem item : items) {
+            ItemStack template = item.getItem();
+
+            if (!(item instanceof VanillaItem) && refresh(template)) {
+                item.updateLore(getLines(template));
+            }
+        }
+
+        for (SlimefunItem item : items) {
+            refresh(item.getRecipe());
+
+            if (item instanceof AContainer machine) {
+                for (MachineRecipe recipe : machine.getMachineRecipes()) {
+                    refresh(recipe.getInput());
+                    refresh(recipe.getOutput());
+                }
+            } else if (item instanceof MultiBlockMachine machine) {
+                machine.getRecipes().forEach(this::refresh);
+            }
+        }
     }
 
     /**
@@ -218,22 +245,33 @@ public class TooltipService {
     }
 
     /**
-     * Tells this service that the text of an item changes, so its tooltip has to be arranged whatever it says.
+     * Arranges the lore of an item whose text changes, whatever it says.
      *
      * @param id
      *            The id of the {@link SlimefunItem}
      * @param meta
-     *            The meta which holds the new lore, it is not changed
+     *            The meta which holds the new lore
      */
     public void arrange(@Nonnull String id, @Nonnull ItemMeta meta) {
         if (changingItems.add(id)) {
             arranged.keySet().removeIf(key -> key.id.equals(id));
+            stored.keySet().removeIf(key -> key.id.equals(id));
+        }
+
+        Tooltip tooltip = layouts.get(id);
+
+        if (tooltip != null && meta.hasLore()) {
+            List<String> lore = toLines(toLore(meta.getLore()));
+
+            if (!tooltip.isArranged(lore)) {
+                meta.setLore(toLines(toLore(arrange(tooltip, lore))));
+            }
         }
     }
 
     /**
-     * Gives an item its original lore back if an earlier build has written the tooltip into it, or if its
-     * lore was removed.
+     * Gives an item its current lore, if it has the original one, the one of an earlier build, or if it
+     * was removed.
      * This includes everything that is stored inside of the item. The item is changed in place.
      *
      * @param item
@@ -289,7 +327,41 @@ public class TooltipService {
         return changed;
     }
 
+    /**
+     * Writes the current tooltip into an item, whichever version of its lore it has.
+     */
     private boolean refreshLore(@Nonnull ItemStack item) {
+        String id = Slimefun.getItemDataService().getItemData(item).orElse(null);
+
+        if (id == null || !layouts.containsKey(id)) {
+            return false;
+        }
+
+        ItemLore lore = getLore(item);
+        CacheKey key = new CacheKey(id, lore);
+        ItemLore target = stored.get(key);
+
+        if (target == null) {
+            ItemStack copy = item.asOne();
+            revertLore(copy);
+            List<String> tooltip = getTooltip(copy);
+            target = tooltip == null ? getLore(copy) : toLore(toLines(toLore(tooltip)));
+
+            // Without a lore, the result depends on the other data of the item
+            if (!lore.lines().isEmpty()) {
+                put(stored, key, target);
+            }
+        }
+
+        if (target.equals(lore)) {
+            return false;
+        }
+
+        setLore(item, target);
+        return true;
+    }
+
+    private boolean revertLore(@Nonnull ItemStack item) {
         ItemLore lore = getLore(item);
 
         if (lore.lines().isEmpty()) {
