@@ -1,7 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.implementation.items.altar;
 
 import io.github.bakedlibs.dough.common.ChatColors;
-import io.github.bakedlibs.dough.items.ItemStackFactory;
 import io.github.bakedlibs.dough.items.ItemUtils;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemSpawnReason;
@@ -24,6 +23,7 @@ import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
@@ -31,6 +31,7 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Vector;
 
 /**
@@ -50,6 +51,8 @@ import org.bukkit.util.Vector;
 public class AncientPedestal extends SimpleSlimefunItem<BlockDispenseHandler> implements NotHopperable {
 
     public static final String ITEM_PREFIX = ChatColors.color("&dALTAR &3Probe - &e");
+
+    private final NamespacedKey originalItemKey = new NamespacedKey(Slimefun.instance(), "altar_original_item");
 
     @ParametersAreNonnullByDefault
     public AncientPedestal(
@@ -142,6 +145,15 @@ public class AncientPedestal extends SimpleSlimefunItem<BlockDispenseHandler> im
     }
 
     public @Nonnull ItemStack getOriginalItemStack(@Nonnull Item item) {
+        byte[] original = item.getPersistentDataContainer().get(originalItemKey, PersistentDataType.BYTE_ARRAY);
+
+        if (original != null) {
+            ItemStack stack = ItemStack.deserializeBytes(original);
+            Slimefun.getTooltipService().refresh(stack);
+            return stack;
+        }
+
+        // Placed by an earlier version, which only kept the name
         ItemStack stack = item.getItemStack().clone();
         ItemMeta im = stack.getItemMeta();
         String customName = item.getCustomName();
@@ -153,14 +165,19 @@ public class AncientPedestal extends SimpleSlimefunItem<BlockDispenseHandler> im
             stack.setItemMeta(im);
         }
 
+        Slimefun.getTooltipService().refresh(stack);
         return stack;
     }
 
     public void placeItem(@Nonnull Player p, @Nonnull Block b) {
         ItemStack hand = p.getInventory().getItemInMainHand();
         String displayName = ITEM_PREFIX + System.nanoTime();
-        ItemStack displayItem = ItemStackFactory.create(hand, displayName);
-        displayItem.setAmount(1);
+        // The player gets exactly this item back, otherwise it would not stack with others anymore
+        ItemStack original = hand.asOne();
+        ItemStack displayItem = original.clone();
+        ItemMeta displayMeta = displayItem.getItemMeta();
+        displayMeta.setDisplayName(displayName);
+        displayItem.setItemMeta(displayMeta);
 
         // Get the display name of the original Item in the Player's hand
         String nametag = ItemUtils.getItemName(hand);
@@ -174,6 +191,8 @@ public class AncientPedestal extends SimpleSlimefunItem<BlockDispenseHandler> im
 
         if (entity != null) {
             ArmorStand armorStand = getArmorStand(b, true);
+            entity.getPersistentDataContainer()
+                    .set(originalItemKey, PersistentDataType.BYTE_ARRAY, original.serializeAsBytes());
             entity.setInvulnerable(true);
             entity.setVelocity(new Vector(0, 0.1, 0));
             entity.setCustomNameVisible(true);

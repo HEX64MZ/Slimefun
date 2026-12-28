@@ -2,6 +2,7 @@ package io.github.thebusybiscuit.slimefun4.implementation.items;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.OptionalInt;
 
 import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -126,6 +127,14 @@ public abstract class LimitedUseItem extends SimpleSlimefunItem<ItemUseHandler> 
                 updateItemLore(item, meta, usesLeft);
             }
         }
+    }
+
+    /**
+     * Returns how often an item can still be used, or empty if it was never used.
+     */
+    public final @Nonnull OptionalInt getUsesLeft(@Nonnull ItemMeta meta) {
+        Integer usesLeft = meta.getPersistentDataContainer().get(getStorageKey(), PersistentDataType.INTEGER);
+        return usesLeft == null ? OptionalInt.empty() : OptionalInt.of(usesLeft);
     }
 
     @ParametersAreNonnullByDefault

@@ -1,10 +1,20 @@
 package io.github.thebusybiscuit.slimefun4.core.services;
 
+import io.github.bakedlibs.dough.common.ChatColors;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
+import io.github.thebusybiscuit.slimefun4.api.player.PlayerBackpack;
+import io.github.thebusybiscuit.slimefun4.core.attributes.Rechargeable;
 import io.github.thebusybiscuit.slimefun4.core.machines.ActionTime;
 import io.github.thebusybiscuit.slimefun4.core.machines.TimedMachine;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
+import io.github.thebusybiscuit.slimefun4.implementation.items.LimitedUseItem;
 import io.github.thebusybiscuit.slimefun4.implementation.items.VanillaItem;
+import io.github.thebusybiscuit.slimefun4.implementation.items.altar.AncientPedestal;
+import io.github.thebusybiscuit.slimefun4.implementation.items.blocks.AbstractMonsterSpawner;
+import io.github.thebusybiscuit.slimefun4.utils.ChargeUtils;
+import io.github.thebusybiscuit.slimefun4.utils.ChatUtils;
+import io.github.thebusybiscuit.slimefun4.utils.LoreBuilder;
+import io.github.thebusybiscuit.slimefun4.utils.SlimefunUtils;
 import io.github.thebusybiscuit.slimefun4.utils.TooltipLayout;
 import io.github.thebusybiscuit.slimefun4.utils.itemstack.ItemStackWrapper;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -23,11 +33,14 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
+import org.bukkit.block.CreatureSpawner;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 
 /**
  * Knows how the tooltip of every {@link SlimefunItem} should look like, see {@link TooltipLayout}.
@@ -219,7 +232,8 @@ public class TooltipService {
     }
 
     /**
-     * Gives an item its original lore back if an earlier build has written the tooltip into it.
+     * Gives an item its original lore back if an earlier build has written the tooltip into it, or if its
+     * lore was removed.
      * This includes everything that is stored inside of the item. The item is changed in place.
      *
      * @param item
@@ -279,7 +293,7 @@ public class TooltipService {
         ItemLore lore = getLore(item);
 
         if (lore.lines().isEmpty()) {
-            return false;
+            return restoreLore(item);
         }
 
         String id = Slimefun.getItemDataService().getItemData(item).orElse(null);
@@ -299,6 +313,74 @@ public class TooltipService {
 
         original.ifPresent(value -> setLore(item, value));
         return original.isPresent();
+    }
+
+    /**
+     * Gives an item its lore back after it was removed, which the {@link AncientPedestal} has always done.
+     * Everything that the lore said about this single item is taken from its other data.
+     */
+    private boolean restoreLore(@Nonnull ItemStack item) {
+        String id = Slimefun.getItemDataService().getItemData(item).orElse(null);
+        Tooltip tooltip = id == null ? null : layouts.get(id);
+
+        if (tooltip == null || changingItems.contains(id)) {
+            return false;
+        }
+
+        boolean soulbound = item.getPersistentDataContainer()
+                .has(Slimefun.getRegistry().getSoulboundDataKey(), PersistentDataType.BYTE);
+
+        if (tooltip.lines.isEmpty() && !soulbound) {
+            // Most items never had a lore, such as dusts
+            return false;
+        }
+
+        SlimefunItem slimefunItem = SlimefunItem.getById(id);
+        ItemMeta meta = item.getItemMeta();
+        List<String> lore = new ArrayList<>(tooltip.lines);
+
+        if (slimefunItem instanceof LimitedUseItem limitedItem) {
+            limitedItem.getUsesLeft(meta).ifPresent(uses ->
+                    TooltipLayout.putValue(lore, ChatColors.color(LoreBuilder.usesLeft(uses))));
+        }
+
+        if (slimefunItem instanceof AbstractMonsterSpawner
+                && meta instanceof BlockStateMeta stateMeta
+                && stateMeta.hasBlockState()
+                && stateMeta.getBlockState() instanceof CreatureSpawner spawner
+                && spawner.getSpawnedType() != null) {
+            String type = ChatUtils.humanize(spawner.getSpawnedType().name());
+            lore.replaceAll(text -> text.replace("<Type>", type));
+        }
+
+        if (soulbound) {
+            lore.add(SlimefunUtils.SOULBOUND_LORE);
+        }
+
+        meta.setLore(lore);
+
+        if (slimefunItem instanceof Rechargeable rechargeable
+                && item.getPersistentDataContainer().has(Slimefun.getRegistry().getItemChargeDataKey(), PersistentDataType.FLOAT)) {
+            float capacity = rechargeable.getMaxItemCharge(item);
+            ChargeUtils.setCharge(meta, Math.min(ChargeUtils.getCharge(meta), capacity), capacity);
+        }
+
+        List<String> result = meta.getLore();
+
+        // Icons in menus have another name and no lore on purpose, but none of the data that players' items have
+        if (result.equals(tooltip.lines)
+                && !hasOriginalName(slimefunItem, meta)
+                && PlayerBackpack.getBackpackUUID(meta).isEmpty()) {
+            return false;
+        }
+
+        setLore(item, result.equals(tooltip.lines) ? tooltip.lore : toLore(result));
+        return true;
+    }
+
+    private static boolean hasOriginalName(@Nonnull SlimefunItem slimefunItem, @Nonnull ItemMeta meta) {
+        return meta.hasDisplayName()
+                && TooltipLayout.strip(meta.getDisplayName()).equals(TooltipLayout.strip(slimefunItem.getItemName()));
     }
 
     /**

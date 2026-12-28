@@ -35,7 +35,7 @@ import org.bukkit.loot.Lootable;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * Gives items their original lore back if an earlier build has written the tooltip into them.
+ * Gives items their original lore back if an earlier build has written the tooltip into them or removed it.
  * They have to stack with all other items, even if no player ever looks at them. So every chunk is
  * searched once, a bit per tick as there can be thousands of filled shulker boxes in a single one.
  *
@@ -53,7 +53,7 @@ public class TooltipListener implements Listener {
 
     public TooltipListener(@Nonnull Slimefun plugin, @Nonnull TooltipService service) {
         this.service = service;
-        this.searchedKey = new NamespacedKey(plugin, "original_lores");
+        this.searchedKey = new NamespacedKey(plugin, "restored_lores");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         // The tooltips are known after the first tick
         Bukkit.getScheduler().runTaskLater(plugin, this::searchLoadedChunks, 2);
