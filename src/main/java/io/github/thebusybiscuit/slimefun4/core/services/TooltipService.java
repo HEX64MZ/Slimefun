@@ -10,7 +10,6 @@ import io.github.thebusybiscuit.slimefun4.utils.TooltipLayout;
 import io.github.thebusybiscuit.slimefun4.utils.itemstack.ItemStackWrapper;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -151,7 +150,7 @@ public class TooltipService {
             lore = tooltip.current;
         } else if (tooltip.isFormer(lore)) {
             List<String> addedLines = TooltipLayout.getAddedLines(lore);
-            lore = new ArrayList<>(tooltip.current);
+            lore = TooltipLayout.fillPlaceholders(tooltip.current, lore);
             lore.addAll(addedLines);
         } else {
             return false;

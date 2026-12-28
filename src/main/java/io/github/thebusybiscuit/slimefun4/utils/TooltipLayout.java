@@ -165,6 +165,26 @@ public final class TooltipLayout {
         return result;
     }
 
+    /**
+     * Copies a lore and fills in its placeholders, such as {@literal <Type>}, with the values of an older lore.
+     */
+    public static @Nonnull List<String> fillPlaceholders(@Nonnull List<String> current, @Nonnull List<String> lore) {
+        List<String> result = new ArrayList<>(current);
+
+        result.replaceAll(line -> {
+            int placeholder = line.indexOf('<');
+
+            if (placeholder < 0 || !isValue(line)) {
+                return line;
+            }
+
+            String label = line.substring(0, placeholder);
+            return lore.stream().filter(value -> value.startsWith(label)).findFirst().orElse(line);
+        });
+
+        return result;
+    }
+
     private static boolean matches(
             @Nonnull List<String> original, @Nonnull List<String> lore, boolean ignoreColors) {
         List<String> expected = withoutAddedLines(original);
