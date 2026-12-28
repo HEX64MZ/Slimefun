@@ -55,6 +55,8 @@ public class TooltipPackets implements Listener {
             "ClientboundContainerSetContentPacket",
             "ClientboundSetCursorItemPacket",
             "ClientboundSetPlayerInventoryPacket");
+    private static final List<String> CHAT_PACKETS = List.of(
+            "ClientboundSystemChatPacket", "ClientboundPlayerChatPacket", "ClientboundDisguisedChatPacket");
 
     private static final LegacyComponentSerializer SERIALIZER = LegacyComponentSerializer.legacySection();
 
@@ -67,11 +69,13 @@ public class TooltipPackets implements Listener {
     private final TooltipService service;
     private final NamespacedKey originalLore;
     private final AtomicBoolean failed = new AtomicBoolean();
+    private final AtomicBoolean failedChat = new AtomicBoolean();
 
     private final Map<Class<?>, PacketType> packets = new HashMap<>();
     private final Map<List<String>, ItemLore> english = createCache();
     private final Map<List<String>, ItemLore> czech = createCache();
     private TooltipTranslator translator;
+    private volatile ChatItems chatItems;
     private Class<?> itemType;
     private Method toBukkit;
     private Method toBukkitView;
@@ -97,27 +101,38 @@ public class TooltipPackets implements Listener {
             toBukkitView = craftItem.getMethod("asCraftMirror", itemType);
             toMinecraft = craftItem.getMethod("asNMSCopy", ItemStack.class);
 
-            for (String name : PACKETS) {
-                Class<?> packet = Class.forName(PACKET_PACKAGE + name);
-                Field[] fields = Arrays.stream(packet.getDeclaredFields())
-                        .filter(field -> !Modifier.isStatic(field.getModifiers()))
-                        .toArray(Field[]::new);
-                Class<?>[] types = Arrays.stream(fields).map(Field::getType).toArray(Class<?>[]::new);
-
-                for (Field field : fields) {
-                    field.setAccessible(true);
-                }
-
-                packets.put(packet, new PacketType(fields, packet.getDeclaredConstructor(types)));
-            }
+            addPackets(PACKETS);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError x) {
             fail(x);
             return;
         }
 
+        try {
+            chatItems = new ChatItems(itemType);
+            addPackets(CHAT_PACKETS);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError x) {
+            failChat(x);
+        }
+
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Bukkit.getOnlinePlayers()
                 .forEach(p -> update(p, Slimefun.getLocalization().getLanguage(p)));
+    }
+
+    private void addPackets(@Nonnull List<String> names) throws ReflectiveOperationException {
+        for (String name : names) {
+            Class<?> packet = Class.forName(PACKET_PACKAGE + name);
+            Field[] fields = Arrays.stream(packet.getDeclaredFields())
+                    .filter(field -> !Modifier.isStatic(field.getModifiers()))
+                    .toArray(Field[]::new);
+            Class<?>[] types = Arrays.stream(fields).map(Field::getType).toArray(Class<?>[]::new);
+
+            for (Field field : fields) {
+                field.setAccessible(true);
+            }
+
+            packets.put(packet, new PacketType(fields, packet.getDeclaredConstructor(types)));
+        }
     }
 
     public void unregister() {
@@ -205,11 +220,28 @@ public class TooltipPackets implements Listener {
 
         for (int i = 0; i < values.length; i++) {
             Object value = type.fields[i].get(packet);
-            values[i] = value instanceof List<?> list ? rewriteItems(list, translate) : rewriteItem(value, translate);
+            values[i] = rewriteValue(value, translate);
             changed |= values[i] != value;
         }
 
         return changed ? type.constructor.newInstance(values) : packet;
+    }
+
+    private @Nullable Object rewriteValue(@Nullable Object value, boolean translate) throws ReflectiveOperationException {
+        ChatItems chat = chatItems;
+
+        if (value instanceof List<?> list) {
+            return rewriteItems(list, translate);
+        } else if (chat != null && chat.isText(value)) {
+            try {
+                return chat.rewrite(value, item -> rewriteItem(item, translate));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError x) {
+                failChat(x);
+                return value;
+            }
+        } else {
+            return rewriteItem(value, translate);
+        }
     }
 
     private @Nonnull List<?> rewriteItems(@Nonnull List<?> items, boolean translate) throws ReflectiveOperationException {
@@ -259,6 +291,12 @@ public class TooltipPackets implements Listener {
     private void fail(@Nonnull Throwable x) {
         if (failed.compareAndSet(false, true)) {
             Slimefun.logger().log(Level.WARNING, "Could not change the tooltips of items, their original lore is shown", x);
+        }
+    }
+
+    private void failChat(@Nonnull Throwable x) {
+        if (failedChat.compareAndSet(false, true)) {
+            Slimefun.logger().log(Level.WARNING, "Could not change the tooltips of items in the chat, their original lore is shown", x);
         }
     }
 
