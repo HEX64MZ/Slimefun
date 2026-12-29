@@ -126,7 +126,7 @@ public class GoldPan extends SimpleSlimefunItem<ItemUseHandler> implements Recip
         ItemStack item = randomizer.getRandom();
 
         // Fixes #2804
-        return item != null ? item : new ItemStack(Material.AIR);
+        return item != null ? Slimefun.getTooltipService().copy(item) : new ItemStack(Material.AIR);
     }
 
     @Nonnull
@@ -156,7 +156,7 @@ public class GoldPan extends SimpleSlimefunItem<ItemUseHandler> implements Recip
                     // Make sure that the randomly selected item is not air
                     if (output.getType() != Material.AIR) {
                         SlimefunUtils.spawnItem(
-                                b.getLocation(), output.clone(), ItemSpawnReason.GOLD_PAN_USE, true, e.getPlayer());
+                                b.getLocation(), output, ItemSpawnReason.GOLD_PAN_USE, true, e.getPlayer());
                     }
                 }
             }

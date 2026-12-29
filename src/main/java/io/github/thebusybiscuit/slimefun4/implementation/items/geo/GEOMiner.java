@@ -353,7 +353,7 @@ public class GEOMiner extends SlimefunItem
 
                 int supplies = optional.getAsInt();
                 if (supplies > 0) {
-                    if (!inv.fits(resource.getItem(), OUTPUT_SLOTS)) {
+                    if (!inv.fits(Slimefun.getTooltipService().copy(resource.getItem()), OUTPUT_SLOTS)) {
                         return;
                     }
 

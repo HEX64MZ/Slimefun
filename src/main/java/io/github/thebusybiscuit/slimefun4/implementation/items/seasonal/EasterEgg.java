@@ -7,6 +7,7 @@ import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.handlers.ItemUseHandler;
+import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.items.SimpleSlimefunItem;
 import io.github.thebusybiscuit.slimefun4.utils.FireworkUtils;
 import io.github.thebusybiscuit.slimefun4.utils.SlimefunUtils;
@@ -56,7 +57,7 @@ public class EasterEgg extends SimpleSlimefunItem<ItemUseHandler> {
             FireworkUtils.launchRandom(p, 2);
             SlimefunUtils.spawnItem(
                     p.getLocation(),
-                    gifts[ThreadLocalRandom.current().nextInt(gifts.length)].clone(),
+                    Slimefun.getTooltipService().copy(gifts[ThreadLocalRandom.current().nextInt(gifts.length)]),
                     ItemSpawnReason.EASTER_EGG_OPENED,
                     true);
         };

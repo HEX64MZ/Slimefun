@@ -554,8 +554,9 @@ public class SlimefunItem implements Placeable {
             // handle runtime-registrations / auto-loading
             if (Slimefun.getConfigManager().isAutoLoadingEnabled() && state == ItemState.ENABLED) {
                 info("Item was registered during runtime.");
-                Slimefun.getTooltipService().apply(this);
+                Slimefun.getTooltipService().applyLate(this);
                 load();
+                Slimefun.getTooltipService().refreshRecipes(this);
             }
         } catch (Exception x) {
             error("Registering " + toString() + " has failed!", x);
