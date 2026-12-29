@@ -158,6 +158,13 @@ import me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.MenuListener;
 public final class Slimefun extends JavaPlugin implements SlimefunAddon, ICompatibleSlimefun {
 
     /**
+     * The name shown to players and in the console.
+     * The plugin itself has to stay "Slimefun": the data folder, the keys inside every item and
+     * the dependencies of all addons use that name.
+     */
+    public static final String DISPLAY_NAME = "HxSlimefun";
+
+    /**
      * This is the Java version we recommend server owners to use.
      * This does not necessarily mean that it's the minimum version
      * required to run Slimefun.

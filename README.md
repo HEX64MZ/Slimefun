@@ -1,8 +1,9 @@
-# Slimefun (HxSlime)
+# HxSlimefun
 
 A customised build of [Slimefun United](https://github.com/Slimefun-United/Slimefun-United) for Paper 1.21 (Java 21).
 
-It still loads as `Slimefun`, so addons work as usual. HxSlime is only the name shown in the console.
+It still loads as `Slimefun`, so addons, the `plugins/Slimefun/` folder and existing items work as usual. HxSlimefun is the
+name of the jar and the name shown in game and in the console.
 
 ## Install
 
