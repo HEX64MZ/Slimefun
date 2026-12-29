@@ -79,8 +79,8 @@ public final class StartupBanner {
                 rows.add("   " + row);
             }
         }
-        rows.add(ACCENT + "╭─ ◆  <bold><gradient:#36b86a:#d8ff7a>HxSlime</gradient></bold>  <gray>"
-                + Slimefun.getVersion() + LINE + "  ──  " + LABEL + "SLIMEFUN");
+        rows.add(ACCENT + "╭─ ◆  <bold><gradient:#36b86a:#d8ff7a>" + Slimefun.DISPLAY_NAME + "</gradient></bold>  <gray>"
+                + Slimefun.getVersion());
         rows.add(row("Server", Bukkit.getName() + " " + Bukkit.getMinecraftVersion() + "  •  Java "
                 + Runtime.version().feature()));
         rows.add(row("Items", total + " loaded  •  " + core + " core  •  " + (total - core) + " from " + addons

@@ -114,7 +114,7 @@ public final class SlimefunGuideSettings {
             "&7&o" + locale.getMessage(p, "guide.tooltips.versions-notice"),
             "",
             "&fMinecraft: &a" + Bukkit.getBukkitVersion(),
-            "&fSlimefun: &a" + Slimefun.getVersion()),
+            "&f" + Slimefun.DISPLAY_NAME + ": &a" + Slimefun.getVersion()),
             ChestMenuUtils.getEmptyClickHandler()
         );
         // @formatter:on

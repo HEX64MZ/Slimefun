@@ -72,7 +72,7 @@ class VersionsCommand extends SubCommand {
                 .append(Component.text(serverSoftware, Style.style(NamedTextColor.GREEN))
                     .append(Component.text(
                         " " + Bukkit.getVersion() + '\n', Style.style(NamedTextColor.DARK_GREEN))))
-                .append(Component.text("Slimefun United ", Style.style(NamedTextColor.GREEN)))
+                .append(Component.text(Slimefun.DISPLAY_NAME + " ", Style.style(NamedTextColor.GREEN)))
                 .append(Component.text(
                     Slimefun.getVersion()
                         + (!Slimefun.getVersion().toLowerCase(Locale.ROOT).contains("snapshot")
@@ -232,8 +232,9 @@ class VersionsCommand extends SubCommand {
                 }
             }
 
+            String name = plugin instanceof SlimefunAddon addon ? addon.getPluginDisplayName() : plugin.getName();
             Component nameComp =
-                Component.text("\n  " + plugin.getName(), primaryColor).hoverEvent(hoverEvent);
+                Component.text("\n  " + name, primaryColor).hoverEvent(hoverEvent);
 
             if (clickEvent != null) nameComp = nameComp.clickEvent(clickEvent);
 

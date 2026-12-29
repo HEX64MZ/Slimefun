@@ -56,6 +56,16 @@ public interface SlimefunAddon {
     }
 
     /**
+     * This method returns the name players see for this addon, for example in {@code /sf versions}.
+     * It defaults to the name of the {@link JavaPlugin}, which also decides the addon's folder and item keys.
+     *
+     * @return The displayed name of this {@link SlimefunAddon}
+     */
+    default @Nonnull String getPluginDisplayName() {
+        return getName();
+    }
+
+    /**
      * This method returns the version of this addon, it defaults to the version
      * of the {@link JavaPlugin} provided by {@link SlimefunAddon#getJavaPlugin()}
      *

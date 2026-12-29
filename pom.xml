@@ -9,7 +9,7 @@
 
     <!-- Our default version will be SNAPSHOT, this will prevent auto updates -->
     <!-- from overriding our local test file -->
-    <version>SlimefunUnited4.11-alpha3</version>
+    <version>1.0-a1</version>
     <inceptionYear>2013</inceptionYear>
     <packaging>jar</packaging>
 
@@ -103,7 +103,7 @@
         <defaultGoal>clean package</defaultGoal>
 
         <!-- The name of the final jar -->
-        <finalName>${project.version}</finalName>
+        <finalName>HxSlimefun-${project.version}</finalName>
 
         <plugins>
             <plugin>
