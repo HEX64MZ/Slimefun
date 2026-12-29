@@ -40,7 +40,8 @@ public class CargoNet extends AbstractItemNetwork implements HologramOwner {
 
     private static final int RANGE = 5;
 
-    protected final Map<Location, Integer> roundRobin = new HashMap<>();
+    /** The output node whose turn it is, for every input node and type of item. Only used on the main thread. */
+    protected final Map<Location, Map<String, Location>> roundRobin = new HashMap<>();
     private int tickDelayThreshold = 0;
 
     public static @Nullable CargoNet getNetworkFromLocation(@Nonnull Location l) {

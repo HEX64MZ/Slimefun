@@ -1,6 +1,8 @@
 package io.github.thebusybiscuit.slimefun4.core.networks.cargo;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,10 @@ import me.mrCookieSlime.Slimefun.api.BlockStorage;
  *
  */
 class CargoNetworkTask implements Runnable {
+
+    private static final Comparator<Location> NODE_ORDER = Comparator.comparingInt(Location::getBlockY)
+            .thenComparingInt(Location::getBlockX)
+            .thenComparingInt(Location::getBlockZ);
 
     private final NetworkManager manager;
     private final CargoNet network;
@@ -142,35 +148,116 @@ class CargoNetworkTask implements Runnable {
 
     @Nullable @ParametersAreNonnullByDefault
     private ItemStack distributeItem(ItemStack stack, Location inputNode, List<CargoEndpoint> destinations) {
-        ItemStack item = stack;
-
         var blockData = StorageCacheUtils.getBlock(inputNode);
-        boolean roundrobin = Objects.equals(blockData.getData("round-robin"), "true");
         boolean smartFill = Objects.equals(blockData.getData("smart-fill"), "true");
 
-        int size = destinations.size();
-        // The current round-robin index, at which to start searching for valid output nodes
-        int index = roundrobin ? network.roundRobin.getOrDefault(inputNode, 0) : 0;
-        int start = index < size ? index : 0;
+        if (Objects.equals(blockData.getData("round-robin"), "true")) {
+            return distributeEvenly(stack, inputNode, destinations, smartFill);
+        }
+
+        ItemStack item = stack;
         WrappedStack wrapped = new WrappedStack();
 
-        for (int i = 0; i < size; i++) {
-            CargoEndpoint output = destinations.get((start + i) % size);
-
+        for (CargoEndpoint output : destinations) {
             if (output.getTarget() != null) {
                 item = CargoUtils.insert(output, smartFill, item, wrapped);
 
                 if (item == null) {
-                    if (roundrobin) {
-                        // The output was valid, set the round robin index to the node after this one
-                        network.roundRobin.put(inputNode, (index + 1) % size);
-                    }
                     break;
                 }
             }
-            index++;
         }
 
         return item;
+    }
+
+    /**
+     * Splits the stack evenly between all output nodes that accept it. Items which cannot be split evenly
+     * go to the outputs whose turn it is. Every type of item has its own turn, otherwise different items
+     * or filtered outputs would push each other out of order.
+     */
+    @Nullable @ParametersAreNonnullByDefault
+    private ItemStack distributeEvenly(ItemStack stack, Location inputNode, List<CargoEndpoint> destinations, boolean smartFill) {
+        WrappedStack wrapped = new WrappedStack();
+        List<CargoEndpoint> candidates = new ArrayList<>();
+
+        for (CargoEndpoint output : destinations) {
+            if (output.getTarget() != null && output.matchesFilter(stack, wrapped)) {
+                candidates.add(output);
+            }
+        }
+
+        if (candidates.isEmpty()) {
+            return stack;
+        }
+
+        // The nodes come from a HashSet, sort them so that the turns follow the way they were built
+        candidates.sort(Comparator.comparing(CargoEndpoint::getLocation, NODE_ORDER));
+
+        Map<String, Location> turns = network.roundRobin.computeIfAbsent(inputNode, k -> new HashMap<>());
+        String type = Slimefun.getItemDataService().getItemData(stack).orElseGet(() -> stack.getType().name());
+        Location next = turns.get(type);
+
+        if (next != null) {
+            int start = 0;
+            while (start < candidates.size() && NODE_ORDER.compare(candidates.get(start).getLocation(), next) < 0) {
+                start++;
+            }
+            Collections.rotate(candidates, -start);
+        }
+
+        int remaining = stack.getAmount();
+
+        // Whatever a full output refuses is split between the others again
+        while (remaining > 0 && !candidates.isEmpty()) {
+            int share = remaining / candidates.size();
+            int extra = remaining % candidates.size();
+            int first = 0;
+            List<CargoEndpoint> accepting = new ArrayList<>(candidates.size());
+
+            for (int i = 0; i < candidates.size(); i++) {
+                CargoEndpoint output = candidates.get(i);
+                int offered = i < extra ? share + 1 : share;
+                int refused = offered == 0 ? 0 : insertAll(output, smartFill, stack.asQuantity(offered), wrapped);
+
+                remaining -= offered - refused;
+
+                if (refused == 0) {
+                    accepting.add(output);
+
+                    if (i < extra) {
+                        // This output got one more than the others, so the one after it is next
+                        first = accepting.size();
+                    }
+                }
+            }
+
+            Collections.rotate(accepting, -first);
+            candidates = accepting;
+        }
+
+        if (!candidates.isEmpty()) {
+            turns.put(type, candidates.get(0).getLocation());
+        }
+
+        return remaining > 0 ? stack.asQuantity(remaining) : null;
+    }
+
+    /**
+     * {@link CargoUtils#insert} only fills up a single slot at a time.
+     *
+     * @return How many items did not fit
+     */
+    @ParametersAreNonnullByDefault
+    private int insertAll(CargoEndpoint output, boolean smartFill, ItemStack share, WrappedStack wrapped) {
+        ItemStack rest = share;
+        int before;
+
+        do {
+            before = rest.getAmount();
+            rest = CargoUtils.insert(output, smartFill, rest, wrapped);
+        } while (rest != null && rest.getAmount() < before);
+
+        return rest == null ? 0 : rest.getAmount();
     }
 }
