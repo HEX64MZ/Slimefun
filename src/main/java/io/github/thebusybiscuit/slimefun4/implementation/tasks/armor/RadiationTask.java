@@ -121,7 +121,7 @@ public class RadiationTask extends AbstractArmorTask {
 
     /**
      * Checks if the {@link Player} is within their grace period. A grace period is granted after death
-     * to give players time to remove radioactive items before exposure builds again.
+     * and /heal to give players time to remove radioactive items before exposure builds again.
      * @see RadioactivityListener
      *
      * @param player

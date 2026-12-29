@@ -148,6 +148,9 @@ public class IntegrationsManager {
             new OrebfuscatorIntegration(plugin).register();
             isOrebfuscatorInstalled = true;
         });
+
+        // Essentials integration (/heal clears radiation)
+        load("Essentials", integration -> new EssentialsIntegration(plugin).register());
     }
 
     /**
