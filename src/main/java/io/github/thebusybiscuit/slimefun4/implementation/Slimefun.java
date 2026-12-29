@@ -114,7 +114,6 @@ import io.github.thebusybiscuit.slimefun4.implementation.listeners.SlimefunItemH
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.SlimefunItemInteractListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.SoulboundListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.TalismanListener;
-import io.github.thebusybiscuit.slimefun4.implementation.listeners.TooltipListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.VersionedMiddleClickListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.VillagerTradingListener;
 import io.github.thebusybiscuit.slimefun4.implementation.listeners.crafting.AnvilListener;
@@ -766,7 +765,6 @@ public final class Slimefun extends JavaPlugin implements SlimefunAddon, ICompat
 
         // Clear the Slimefun Guide History upon Player Leaving
         new PlayerProfileListener(this);
-        new TooltipListener(this, tooltipService);
         tooltipPackets.register();
     }
 
