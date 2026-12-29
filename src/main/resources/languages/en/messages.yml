@@ -597,3 +597,16 @@ sf-cn:
     running: '&aThe performance profiler is currently running. Please stop it before viewing the data.'
     stopped: '&aThe performance profiler has stopped. View the report here: &f{0}'
     warning: '&cThere was an issue generating the performance report! Check the console for more details.'
+guide-item:
+  normal:
+    name: '&aSlimefun Guide &7(Chest GUI)'
+    lore:
+      - ''
+      - '&eRight-Click &8⇨ &7Browse Items'
+      - '&eShift + Right-Click &8⇨ &7Open Settings / About'
+  admin:
+    name: '&cSlimefun Guide &4(Cheat Sheet)'
+    lore:
+      - '&4&lAdmin-Only'
+      - '&eRight-Click &8⇨ &7Browse Items'
+      - '&eShift + Right-Click &8⇨ &7Open Settings / About'

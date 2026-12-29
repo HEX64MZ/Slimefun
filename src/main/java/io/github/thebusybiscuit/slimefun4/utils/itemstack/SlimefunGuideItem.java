@@ -43,4 +43,19 @@ public class SlimefunGuideItem extends ItemStack {
 
         setItemMeta(meta);
     }
+
+    /**
+     * Changes the name and the lore of this item, color codes are translated.
+     *
+     * @param name
+     *            The new name
+     * @param lore
+     *            The new lore
+     */
+    public void setText(@Nonnull String name, @Nonnull List<String> lore) {
+        ItemMeta meta = getItemMeta();
+        meta.setDisplayName(ChatColors.color(name));
+        meta.setLore(lore.stream().map(ChatColors::color).toList());
+        setItemMeta(meta);
+    }
 }

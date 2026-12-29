@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
@@ -26,12 +27,15 @@ import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
+import io.github.thebusybiscuit.slimefun4.core.guide.SlimefunGuide;
+import io.github.thebusybiscuit.slimefun4.core.guide.SlimefunGuideMode;
 import io.github.thebusybiscuit.slimefun4.core.services.localization.Language;
 import io.github.thebusybiscuit.slimefun4.core.services.localization.LanguageFile;
 import io.github.thebusybiscuit.slimefun4.core.services.localization.SlimefunLocalization;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.utils.NumberUtils;
 import io.github.thebusybiscuit.slimefun4.utils.PatternUtils;
+import io.github.thebusybiscuit.slimefun4.utils.itemstack.SlimefunGuideItem;
 
 /**
  * As the name suggests, this Service is responsible for Localization.
@@ -45,6 +49,7 @@ import io.github.thebusybiscuit.slimefun4.utils.PatternUtils;
 public class LocalizationService extends SlimefunLocalization {
 
     private static final String LANGUAGE_PATH = "language";
+    private static final String GUIDE_ITEM_PATH = "guide-item";
 
     // All supported languages are stored in this LinkedHashMap, it is Linked so we keep the order
     private final Map<String, Language> languages = new LinkedHashMap<>();
@@ -83,11 +88,69 @@ public class LocalizationService extends SlimefunLocalization {
             }
 
             Slimefun.logger().log(Level.INFO, "Available languages: {0}", String.join(", ", languages.keySet()));
+            addGuideItems();
             save();
+            applyGuideItems();
         } else {
             translationsEnabled = false;
             defaultLanguage = null;
         }
+    }
+
+    /**
+     * Adds the name and lore of the guides to the end of the messages.yml, unless they are there already.
+     * This happens for every server language, since the guides are not translated.
+     */
+    private void addGuideItems() {
+        FileConfiguration config = getConfig().getConfiguration();
+        FileConfiguration defaults = getConfigurationFromStream(LanguageFile.MESSAGES.getFilePath("en"), null);
+
+        for (String mode : List.of("normal", "admin")) {
+            for (String key : List.of("name", "lore")) {
+                String path = GUIDE_ITEM_PATH + '.' + mode + '.' + key;
+
+                if (!config.isSet(path)) {
+                    config.set(path, defaults.get(path));
+                }
+            }
+        }
+    }
+
+    private void applyGuideItems() {
+        FileConfiguration config = getConfig().getConfiguration();
+
+        for (SlimefunGuideMode mode : SlimefunGuideMode.values()) {
+            String path = GUIDE_ITEM_PATH + (mode == SlimefunGuideMode.CHEAT_MODE ? ".admin" : ".normal");
+
+            if (SlimefunGuide.getItem(mode) instanceof SlimefunGuideItem item) {
+                // A single line does not have to be written as a list
+                List<String> lore = config.isString(path + ".lore")
+                        ? List.of(config.getString(path + ".lore"))
+                        : config.getStringList(path + ".lore");
+                item.setText(config.getString(path + ".name", ""), lore);
+            }
+        }
+    }
+
+    /**
+     * Reads the name and lore of the guides from the messages.yml again. The file is not changed.
+     *
+     * @return Whether the file could be read
+     */
+    public boolean reloadGuideItems() {
+        YamlConfiguration file = new YamlConfiguration();
+
+        try {
+            file.load(getConfig().getFile());
+        } catch (IOException | InvalidConfigurationException e) {
+            Slimefun.logger().log(Level.WARNING, e, () -> "Failed to read the messages.yml");
+            return false;
+        }
+
+        getConfig().getConfiguration().set(GUIDE_ITEM_PATH, file.get(GUIDE_ITEM_PATH));
+        addGuideItems();
+        applyGuideItems();
+        return true;
     }
 
     /**
@@ -189,6 +252,8 @@ public class LocalizationService extends SlimefunLocalization {
 
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(plugin.getClass().getResourceAsStream(path), StandardCharsets.UTF_8))) {
             FileConfiguration config = YamlConfiguration.loadConfiguration(reader);
+            // Missing defaults are saved at the top of the file, but this should be easy to find at the end
+            config.set(GUIDE_ITEM_PATH, null);
             getConfig().getConfiguration().setDefaults(config);
         } catch (IOException e) {
             Slimefun.logger().log(Level.SEVERE, e, () -> "Failed to load language file: \"" + path + "\"");
