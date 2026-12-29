@@ -1,5 +1,6 @@
 package io.github.thebusybiscuit.slimefun4.core.guide;
 
+import io.github.bakedlibs.dough.data.persistent.PersistentDataAPI;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.player.PlayerProfile;
@@ -7,6 +8,7 @@ import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.guide.SurvivalSlimefunGuide;
 import io.github.thebusybiscuit.slimefun4.utils.SlimefunUtils;
 import io.github.thebusybiscuit.slimefun4.utils.itemstack.SlimefunGuideItem;
+import java.util.Objects;
 import java.util.Optional;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -14,6 +16,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * This is a static utility class that provides convenient access to the methods
@@ -39,7 +42,7 @@ public final class SlimefunGuide {
     }
 
     public static void openGuide(@Nonnull Player p, @Nullable ItemStack guide) {
-        if (getItem(SlimefunGuideMode.CHEAT_MODE).equals(guide)) {
+        if (getMode(guide).orElse(null) == SlimefunGuideMode.CHEAT_MODE) {
             openGuide(p, SlimefunGuideMode.CHEAT_MODE);
         } else {
             /*
@@ -118,8 +121,64 @@ public final class SlimefunGuide {
         } else if (item instanceof SlimefunGuideItem) {
             return true;
         } else {
-            return SlimefunUtils.isItemSimilar(item, getItem(SlimefunGuideMode.SURVIVAL_MODE), true)
-                    || SlimefunUtils.isItemSimilar(item, getItem(SlimefunGuideMode.CHEAT_MODE), true);
+            return getMode(item).isPresent();
+        }
+    }
+
+    /**
+     * Returns which guide an item is. This does not depend on its name or lore, since those can be
+     * changed in the messages.yml while players have a guide already.
+     *
+     * @param item
+     *            The {@link ItemStack} to check
+     *
+     * @return The {@link SlimefunGuideMode}, or an empty {@link Optional} if the item is not a guide
+     */
+    @Nonnull
+    public static Optional<SlimefunGuideMode> getMode(@Nullable ItemStack item) {
+        if (item == null || item.getType() == Material.AIR || !item.hasItemMeta()) {
+            return Optional.empty();
+        }
+
+        if (item.getType() == Material.ENCHANTED_BOOK) {
+            String stored = PersistentDataAPI.getString(
+                    item.getItemMeta(), Slimefun.getRegistry().getGuideDataKey());
+
+            for (SlimefunGuideMode mode : SlimefunGuideMode.values()) {
+                if (mode.name().equals(stored)) {
+                    return Optional.of(mode);
+                }
+            }
+        }
+
+        // Guides without the stored mode can only be recognized by their name
+        for (SlimefunGuideMode mode : SlimefunGuideMode.values()) {
+            if (SlimefunUtils.isItemSimilar(item, getItem(mode), false, false)) {
+                return Optional.of(mode);
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    /**
+     * Gives a guide the current name and lore, in case they were changed after the player got it.
+     *
+     * @param guide
+     *            The guide, it is changed in place
+     * @param mode
+     *            The {@link SlimefunGuideMode} of this guide
+     */
+    @ParametersAreNonnullByDefault
+    public static void updateText(ItemStack guide, SlimefunGuideMode mode) {
+        ItemMeta current = getItem(mode).getItemMeta();
+        ItemMeta meta = guide.getItemMeta();
+
+        if (!Objects.equals(meta.getDisplayName(), current.getDisplayName())
+                || !Objects.equals(meta.getLore(), current.getLore())) {
+            meta.setDisplayName(current.getDisplayName());
+            meta.setLore(current.getLore());
+            guide.setItemMeta(meta);
         }
     }
 
