@@ -51,6 +51,9 @@ public class SlimefunConfigManager {
     private boolean cargoSkippingBlockedItems;
 
     @Getter
+    private int cargoIdleInterval;
+
+    @Getter
     private boolean useMoneyUnlock;
 
     @Getter
@@ -131,6 +134,9 @@ public class SlimefunConfigManager {
 
             pluginConfig.setDefaultValue("networks.cargo-skip-blocked-items", true);
             cargoSkippingBlockedItems = pluginConfig.getBoolean("networks.cargo-skip-blocked-items");
+
+            pluginConfig.setDefaultValue("networks.cargo-idle-interval", 10);
+            cargoIdleInterval = pluginConfig.getInt("networks.cargo-idle-interval");
 
             pluginConfig.setDefaultValue("researches.auto-convert", false);
             researchAutoConvert = pluginConfig.getBoolean("researches.auto-convert");
