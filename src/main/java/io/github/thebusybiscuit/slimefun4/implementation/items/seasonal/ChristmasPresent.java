@@ -8,6 +8,7 @@ import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.NotPlaceable;
 import io.github.thebusybiscuit.slimefun4.core.handlers.ItemUseHandler;
+import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.items.SimpleSlimefunItem;
 import io.github.thebusybiscuit.slimefun4.utils.FireworkUtils;
 import io.github.thebusybiscuit.slimefun4.utils.SlimefunUtils;
@@ -54,7 +55,7 @@ public class ChristmasPresent extends SimpleSlimefunItem<ItemUseHandler> impleme
                 FireworkUtils.launchRandom(e.getPlayer(), 3);
 
                 Block b = block.getRelative(e.getClickedFace());
-                ItemStack gift = gifts[ThreadLocalRandom.current().nextInt(gifts.length)].clone();
+                ItemStack gift = Slimefun.getTooltipService().copy(gifts[ThreadLocalRandom.current().nextInt(gifts.length)]);
                 SlimefunUtils.spawnItem(
                         b.getLocation(), gift, ItemSpawnReason.CHRISTMAS_PRESENT_OPENED, true, e.getPlayer());
             });

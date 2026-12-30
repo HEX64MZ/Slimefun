@@ -10,8 +10,11 @@ import io.github.thebusybiscuit.slimefun4.core.multiblocks.MultiBlockMachine;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.items.LimitedUseItem;
 import io.github.thebusybiscuit.slimefun4.implementation.items.VanillaItem;
+import io.github.thebusybiscuit.slimefun4.implementation.items.altar.AltarRecipe;
+import io.github.thebusybiscuit.slimefun4.implementation.items.altar.AncientAltar;
 import io.github.thebusybiscuit.slimefun4.implementation.items.altar.AncientPedestal;
 import io.github.thebusybiscuit.slimefun4.implementation.items.blocks.AbstractMonsterSpawner;
+import io.github.thebusybiscuit.slimefun4.implementation.items.electric.AbstractEnergyProvider;
 import io.github.thebusybiscuit.slimefun4.utils.ChargeUtils;
 import io.github.thebusybiscuit.slimefun4.utils.ChatUtils;
 import io.github.thebusybiscuit.slimefun4.utils.LoreBuilder;
@@ -33,6 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.AContainer;
+import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.MachineFuel;
 import me.mrCookieSlime.Slimefun.Objects.SlimefunItem.abstractItems.MachineRecipe;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -100,26 +104,85 @@ public class TooltipService {
         items.forEach(this::apply);
 
         // New items have the tooltip from the start, the same goes for everything that recipes give out
-        for (SlimefunItem item : items) {
-            ItemStack template = item.getItem();
+        items.forEach(this::refreshTemplate);
+        items.forEach(this::refreshRecipes);
 
-            if (!(item instanceof VanillaItem) && refresh(template)) {
-                item.updateLore(getLines(template));
-            }
+        refreshDrops(Slimefun.getRegistry().getBarteringDrops());
+        Slimefun.getRegistry().getMobDrops().values().forEach(this::refreshDrops);
+    }
+
+    /**
+     * Prepares the tooltip of an item which is registered while the server is running already, and gives
+     * it to the item itself. This has to happen before its recipe is added to any machine.
+     */
+    public void applyLate(@Nonnull SlimefunItem item) {
+        if (!(item instanceof VanillaItem)) {
+            colors.add(item);
         }
 
-        for (SlimefunItem item : items) {
-            refresh(item.getRecipe());
+        apply(item);
+        refreshTemplate(item);
+    }
 
-            if (item instanceof AContainer machine) {
-                for (MachineRecipe recipe : machine.getMachineRecipes()) {
-                    refresh(recipe.getInput());
-                    refresh(recipe.getOutput());
-                }
-            } else if (item instanceof MultiBlockMachine machine) {
-                machine.getRecipes().forEach(this::refresh);
+    private void refreshTemplate(@Nonnull SlimefunItem item) {
+        ItemStack template = item.getItem();
+
+        if (!(item instanceof VanillaItem) && refresh(template)) {
+            item.updateLore(getLines(template));
+        }
+
+        // This is a separate copy if an item is crafted more than once at a time, Auto Crafters use it
+        ItemStack output = item.getRecipeOutput();
+
+        if (refresh(output)) {
+            item.setRecipeOutput(output);
+        }
+    }
+
+    /**
+     * Updates everything that this item can give out, if it is a machine.
+     */
+    public void refreshRecipes(@Nonnull SlimefunItem item) {
+        refresh(item.getRecipe());
+
+        if (item instanceof AContainer machine) {
+            for (MachineRecipe recipe : machine.getMachineRecipes()) {
+                refresh(recipe.getInput());
+                refresh(recipe.getOutput());
+            }
+        } else if (item instanceof MultiBlockMachine machine) {
+            machine.getRecipes().forEach(this::refresh);
+        } else if (item instanceof AncientAltar altar) {
+            for (AltarRecipe recipe : altar.getRecipes()) {
+                refresh(recipe.getCatalyst());
+                refresh(recipe.getInput(), 0);
+                refresh(recipe.getOutput());
+            }
+        } else if (item instanceof AbstractEnergyProvider generator) {
+            for (MachineFuel fuel : generator.getFuelTypes()) {
+                refresh(fuel.getOutput());
             }
         }
+    }
+
+    private void refreshDrops(@Nonnull Set<ItemStack> drops) {
+        // The hash of an item depends on its lore
+        List<ItemStack> items = new ArrayList<>(drops);
+
+        if (refresh(items, 0)) {
+            drops.clear();
+            drops.addAll(items);
+        }
+    }
+
+    /**
+     * Returns a copy of this item with its current lore. This is for items which are given to players
+     * but were created before the tooltips were known, or by another plugin.
+     */
+    public @Nonnull ItemStack copy(@Nonnull ItemStack item) {
+        ItemStack copy = item.clone();
+        refresh(copy);
+        return copy;
     }
 
     /**

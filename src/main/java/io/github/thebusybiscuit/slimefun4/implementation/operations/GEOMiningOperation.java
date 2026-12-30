@@ -22,7 +22,7 @@ public class GEOMiningOperation extends MiningOperation {
     private final GEOResource resource;
 
     public GEOMiningOperation(@Nonnull GEOResource resource, int totalTicks) {
-        super(resource.getItem().clone(), totalTicks);
+        super(Slimefun.getTooltipService().copy(resource.getItem()), totalTicks);
         this.resource = resource;
     }
 
