@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.logging.Level;
 
 import javax.annotation.Nullable;
@@ -23,6 +25,8 @@ import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemSpawnReason;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.core.networks.NetworkManager;
+import io.github.thebusybiscuit.slimefun4.core.networks.cargo.CargoSleepTracker.ChannelKey;
+import io.github.thebusybiscuit.slimefun4.core.networks.cargo.CargoSleepTracker.OutputState;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
 import io.github.thebusybiscuit.slimefun4.utils.SlimefunUtils;
@@ -55,15 +59,19 @@ class CargoNetworkTask implements Runnable {
     private final Map<Location, Integer> inputs;
     private final Map<Integer, List<Location>> outputs;
     /** The output nodes of every frequency, which are shared by all input nodes. */
-    private final Map<Integer, List<CargoEndpoint>> endpoints = new HashMap<>();
+    private final Map<Integer, Channel> channels = new HashMap<>();
+    private final CargoSleepTracker sleepTracker;
+    /** The outputs which the current input node offered its items to, or null if nobody needs to know */
+    private Set<CargoEndpoint> offeredTo;
 
     @ParametersAreNonnullByDefault
-    CargoNetworkTask(CargoNet network, Map<Location, Integer> inputs, Map<Integer, List<Location>> outputs) {
+    CargoNetworkTask(CargoNet network, Map<Location, Integer> inputs, Map<Integer, List<Location>> outputs, CargoSleepTracker sleepTracker) {
         this.network = network;
         this.manager = Slimefun.getNetworkManager();
 
         this.inputs = inputs;
         this.outputs = outputs;
+        this.sleepTracker = sleepTracker;
     }
 
     @Override
@@ -76,13 +84,17 @@ class CargoNetworkTask implements Runnable {
              * (Apart from ChestTerminal Buses)
              */
             SlimefunItem inputNode = SlimefunItems.CARGO_INPUT_NODE.getItem();
+            sleepTracker.nextRun();
+
             for (Map.Entry<Location, Integer> entry : inputs.entrySet()) {
                 long nodeTimestamp = System.nanoTime();
                 Location input = entry.getKey();
 
                 CargoEndpoint endpoint = new CargoEndpoint(network, inventories, input);
-                if (endpoint.getTarget() != null) {
-                    routeItems(endpoint, entry.getValue());
+                if (endpoint.getTarget() != null && !routeItems(endpoint, entry.getValue())) {
+                    // The node is asleep, looking after it counts for the Cargo Manager
+                    Slimefun.getProfiler().cancelEntry();
+                    continue;
                 }
 
                 // This will prevent this timings from showing up for the Cargo Manager
@@ -101,28 +113,120 @@ class CargoNetworkTask implements Runnable {
         Slimefun.getProfiler().closeEntry(network.getRegulator(), SlimefunItems.CARGO_MANAGER.getItem(), timestamp);
     }
 
+    /**
+     * @return false if the input node is asleep and was skipped
+     */
     @ParametersAreNonnullByDefault
-    private void routeItems(CargoEndpoint input, int frequency) {
-        List<CargoEndpoint> destinations = endpoints.computeIfAbsent(frequency, this::createEndpoints);
-        if (destinations.isEmpty()) {
-            return;
+    private boolean routeItems(CargoEndpoint input, int frequency) {
+        Channel channel = channels.computeIfAbsent(frequency, this::createChannel);
+        if (channel.outputs.isEmpty()) {
+            return true;
         }
 
-        CargoUtils.transferItems(
+        Location node = input.getLocation();
+        int interval = Slimefun.getConfigManager().getCargoIdleInterval();
+
+        if (interval <= 1) {
+            transferItems(input, channel);
+        } else if (!sleepTracker.isDrowsy(node)) {
+            // Most nodes on a busy network end up here, they don't pay anything for the ones that sleep
+            if (!transferItems(input, channel)) {
+                sleepTracker.drowsy(node);
+            }
+        } else {
+            // Look at everything before trying the transfer. Machines run on another thread, so
+            // if something changes in the meantime the node has to wake up in the next run.
+            int setup = sleepTracker.getSetup();
+            long source = input.getSourceContents();
+
+            if (sleepTracker.isAsleep(node, channel.key, source, channel, interval)) {
+                return false;
+            }
+
+            offeredTo = new LinkedHashSet<>();
+            boolean moved = transferItems(input, channel);
+            Set<CargoEndpoint> refusedBy = offeredTo;
+            offeredTo = null;
+
+            if (moved) {
+                sleepTracker.moved(node);
+            } else if (input.isFilterReady() && channel.outputs.stream().allMatch(CargoEndpoint::isFilterReady)) {
+                List<OutputState> states = new ArrayList<>(refusedBy.size());
+
+                for (CargoEndpoint output : refusedBy) {
+                    states.add(output.refreshState(sleepTracker));
+                }
+
+                sleepTracker.sleep(node, setup, channel.key, source, states, CargoSleepTracker.revisions(states));
+            } else {
+                sleepTracker.drowsy(node);
+            }
+        }
+
+        return true;
+    }
+
+    @ParametersAreNonnullByDefault
+    private boolean transferItems(CargoEndpoint input, Channel channel) {
+        return CargoUtils.transferItems(
                 input,
                 Slimefun.getConfigManager().isCargoSkippingBlockedItems(),
-                stack -> distributeItem(stack, input.getLocation(), destinations),
+                stack -> distributeItem(stack, input.getLocation(), channel.outputs),
                 (rest, slot) -> insertItem(input.getTarget(), slot, rest));
     }
 
-    private List<CargoEndpoint> createEndpoints(int frequency) {
+    /**
+     * Whether this output can be used for the given item right now. Remembers it for the current input node,
+     * which has to wake up when this output changes.
+     */
+    @ParametersAreNonnullByDefault
+    private boolean isCandidate(CargoEndpoint output, ItemStack stack, WrappedStack wrapped) {
+        boolean available = output.getTarget() != null;
+
+        if (available && !output.matchesFilter(stack, wrapped)) {
+            return false;
+        }
+
+        if (offeredTo != null && offeredTo.add(output)) {
+            output.refreshState(sleepTracker);
+        }
+
+        return available;
+    }
+
+    private Channel createChannel(int frequency) {
         List<CargoEndpoint> list = new ArrayList<>();
+        long nodes = 0;
 
         for (Location output : outputs.getOrDefault(frequency, List.of())) {
             list.add(new CargoEndpoint(network, inventories, output));
+            nodes += output.hashCode() * 0x9E3779B97F4A7C15L;
         }
 
-        return list;
+        return new Channel(list, new ChannelKey(frequency, list.size(), nodes));
+    }
+
+    /**
+     * All output nodes on the same frequency. They are shared by all input nodes.
+     */
+    private final class Channel implements Runnable {
+
+        private final List<CargoEndpoint> outputs;
+        private final ChannelKey key;
+        private boolean refreshed;
+
+        private Channel(List<CargoEndpoint> outputs, ChannelKey key) {
+            this.outputs = outputs;
+            this.key = key;
+        }
+
+        @Override
+        public void run() {
+            if (!refreshed) {
+                refreshed = true;
+                outputs.forEach(output -> output.refreshState(sleepTracker));
+            }
+        }
     }
 
     @ParametersAreNonnullByDefault
@@ -159,7 +263,7 @@ class CargoNetworkTask implements Runnable {
         WrappedStack wrapped = new WrappedStack();
 
         for (CargoEndpoint output : destinations) {
-            if (output.getTarget() != null) {
+            if (isCandidate(output, item, wrapped)) {
                 item = CargoUtils.insert(output, smartFill, item, wrapped);
 
                 if (item == null) {
@@ -182,7 +286,7 @@ class CargoNetworkTask implements Runnable {
         List<CargoEndpoint> candidates = new ArrayList<>();
 
         for (CargoEndpoint output : destinations) {
-            if (output.getTarget() != null && output.matchesFilter(stack, wrapped)) {
+            if (isCandidate(output, stack, wrapped)) {
                 candidates.add(output);
             }
         }

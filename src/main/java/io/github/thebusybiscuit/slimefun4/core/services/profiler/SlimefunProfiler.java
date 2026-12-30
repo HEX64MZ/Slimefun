@@ -148,6 +148,14 @@ public class SlimefunProfiler {
     }
 
     /**
+     * This drops a previously scheduled entry which turned out to have nothing to report.
+     */
+    public void cancelEntry() {
+        // Like closeEntry(), this also has to work if the profiling was stopped in the meantime
+        queued.decrementAndGet();
+    }
+
+    /**
      * This method closes a previously started entry.
      * Make sure to call {@link #newEntry()} to get the timestamp in advance.
      * 

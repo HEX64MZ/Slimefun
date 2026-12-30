@@ -225,8 +225,10 @@ final class CargoUtils {
      *            Delivers the given stack and returns what did not fit, or null
      * @param restore
      *            Puts a remainder back into the given slot of a vanilla inventory
+     *
+     * @return Whether at least one item was delivered
      */
-    static void transferItems(CargoEndpoint input, boolean skipBlocked, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
+    static boolean transferItems(CargoEndpoint input, boolean skipBlocked, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
         DirtyChestMenu menu = input.getMenu();
 
         if (menu != null) {
@@ -234,7 +236,7 @@ final class CargoUtils {
                 var event = new CargoWithdrawEvent(input.getNode(), input.getTarget(), menu.toInventory());
                 Bukkit.getPluginManager().callEvent(event);
                 if (event.isCancelled()) {
-                    return;
+                    return false;
                 }
             }
 
@@ -258,28 +260,30 @@ final class CargoUtils {
                     }
 
                     if (delivered > 0 || !skipBlocked) {
-                        return;
+                        return delivered > 0;
                     }
 
                     refused.add(rest);
                 }
             }
+
+            return false;
         } else {
             Inventory inventory = input.getInventory();
 
             if (inventory == null) {
-                return;
+                return false;
             }
 
             if (hasListeners(CargoWithdrawEvent.getHandlerList())) {
                 var event = new CargoWithdrawEvent(input.getNode(), input.getTarget(), inventory);
                 Bukkit.getPluginManager().callEvent(event);
                 if (event.isCancelled()) {
-                    return;
+                    return false;
                 }
             }
 
-            withdrawFromVanillaInventory(input, inventory, skipBlocked, deliver, restore);
+            return withdrawFromVanillaInventory(input, inventory, skipBlocked, deliver, restore);
         }
     }
 
@@ -317,7 +321,7 @@ final class CargoUtils {
         }
     }
 
-    private static void withdrawFromVanillaInventory(CargoEndpoint input, Inventory inv, boolean skipBlocked, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
+    private static boolean withdrawFromVanillaInventory(CargoEndpoint input, Inventory inv, boolean skipBlocked, UnaryOperator<ItemStack> deliver, ObjIntConsumer<ItemStack> restore) {
         int[] range = getOutputSlotRange(inv);
         int minSlot = range[0];
         int maxSlot = range[1];
@@ -333,7 +337,7 @@ final class CargoUtils {
                 ItemStack rest = deliver.apply(item);
 
                 if (rest == null) {
-                    return;
+                    return true;
                 }
 
                 boolean transferred = rest.getAmount() < offered;
@@ -341,19 +345,20 @@ final class CargoUtils {
                 restore.accept(rest, slot);
 
                 if (transferred || !skipBlocked) {
-                    return;
+                    return transferred;
                 }
             }
         }
+
+        return false;
     }
 
+    /**
+     * The filter of the output has to be checked before.
+     */
     @Nullable
     static ItemStack insert(CargoEndpoint output, boolean smartFill, ItemStack stack, WrappedStack wrapped) {
         Debug.log(TestCase.CARGO_INPUT_TESTING, "CargoUtils#insert");
-        if (!output.matchesFilter(stack, wrapped)) {
-            return stack;
-        }
-
         DirtyChestMenu menu = output.getMenu();
 
         // Crate keys may be moved between chests, but not into machines

@@ -17,9 +17,13 @@ import io.papermc.lib.PaperLib;
 import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.LocationUtils;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
+import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
+import io.github.thebusybiscuit.slimefun4.core.attributes.MachineProcessHolder;
+import io.github.thebusybiscuit.slimefun4.core.networks.cargo.CargoSleepTracker.OutputState;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 
 import me.mrCookieSlime.Slimefun.api.inventory.DirtyChestMenu;
+import me.mrCookieSlime.Slimefun.api.item_transport.ItemTransportFlow;
 
 /**
  * A cargo node and the block it is attached to, for a single run of the {@link CargoNetworkTask}.
@@ -40,6 +44,8 @@ final class CargoEndpoint {
     private String blockKey;
     private Inventory inventory;
     private ItemFilter filter;
+    /** Only set for outputs whose contents were looked at in this run */
+    private OutputState state;
 
     CargoEndpoint(@Nonnull AbstractItemNetwork network, @Nonnull Map<Location, Inventory> inventories, @Nonnull Location location) {
         this.network = network;
@@ -127,5 +133,89 @@ final class CargoEndpoint {
         }
 
         return filter.test(item, wrapped);
+    }
+
+    /**
+     * @return Whether the last answer of the filter was final, it rejects everything while its data is loading
+     */
+    boolean isFilterReady() {
+        return filter == null || !filter.isDirty();
+    }
+
+    /**
+     * Describes the items which can be taken from the target. This only looks at types and amounts,
+     * since comparing anything else would cost as much as trying to move the items.
+     */
+    long getSourceContents() {
+        DirtyChestMenu menu = getMenu();
+
+        if (menu != null) {
+            long hash = 1;
+
+            for (int slot : menu.getPreset().getSlotsAccessedByItemTransport(menu, ItemTransportFlow.WITHDRAW, null)) {
+                hash = hash * 31 + describe(menu.getItemInSlot(slot));
+            }
+
+            return hash;
+        }
+
+        Inventory source = getInventory();
+
+        if (source == null) {
+            return 0;
+        }
+
+        int[] range = CargoUtils.getOutputSlotRange(source);
+        return describe(source, range[0], range[1], 2);
+    }
+
+    /**
+     * Looks at the contents of the target, but only once per run. Everything that happens to it
+     * afterwards counts as a change for the next run.
+     */
+    @Nonnull
+    OutputState refreshState(@Nonnull CargoSleepTracker tracker) {
+        if (state == null) {
+            state = tracker.getOutput(location);
+            state.update(getTarget() == null ? 0 : getOutputContents());
+        }
+
+        return state;
+    }
+
+    private long getOutputContents() {
+        SlimefunBlockData data = Slimefun.getDatabaseManager().getBlockDataController().getBlockDataFromCache(chunkKey, blockKey);
+        DirtyChestMenu menu = getMenu();
+
+        if (data != null && menu != null) {
+            Inventory contents = menu.toInventory();
+            long hash = contents == null ? 3 : describe(contents, 0, contents.getSize(), 3);
+
+            /*
+             * Storage blocks can have room again without any visible change in their slots, but they update their menu then.
+             * Machines do that all the time to show their progress, which says nothing about their slots.
+             */
+            if (!(SlimefunItem.getById(data.getSfId()) instanceof MachineProcessHolder)) {
+                hash = hash * 31 + menu.getUnsavedChanges();
+            }
+
+            return hash;
+        }
+
+        Inventory contents = getInventory();
+        return contents == null ? 1 : describe(contents, 0, contents.getSize(), 2);
+    }
+
+    private static long describe(Inventory inventory, int from, int to, long hash) {
+        for (int slot = from; slot < to; slot++) {
+            hash = hash * 31 + describe(inventory.getItem(slot));
+        }
+
+        return hash;
+    }
+
+    private static long describe(@Nullable ItemStack item) {
+        // The multiplication keeps neighbouring slots from cancelling each other out
+        return item == null ? 0 : (item.getType().ordinal() * 128L + item.getAmount()) * 0x9E3779B97F4A7C15L;
     }
 }

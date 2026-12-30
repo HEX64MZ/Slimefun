@@ -85,6 +85,9 @@ networks:
   # true: skip it and try the next item
   # false: wait, everything behind that item waits too (some farms rely on this)
   cargo-skip-blocked-items: true
+  # Cargo input nodes sleep while they have nothing to move. They wake up when the inventories they take from
+  # or deliver to change. To be safe, they also try it once in this many cargo runs. 1 turns sleeping off
+  cargo-idle-interval: 10
 
 talismans:
   use-actionbar: true

@@ -42,6 +42,7 @@ public class CargoNet extends AbstractItemNetwork implements HologramOwner {
 
     /** The output node whose turn it is, for every input node and type of item. Only used on the main thread. */
     protected final Map<Location, Map<String, Location>> roundRobin = new HashMap<>();
+    private final CargoSleepTracker sleepTracker = new CargoSleepTracker();
     private int tickDelayThreshold = 0;
 
     public static @Nullable CargoNet getNetworkFromLocation(@Nonnull Location l) {
@@ -124,6 +125,19 @@ public class CargoNet extends AbstractItemNetwork implements HologramOwner {
     @Override
     public void onClassificationChange(Location l, NetworkComponent from, NetworkComponent to) {
         connectorCache.remove(l);
+        sleepTracker.forget(l);
+    }
+
+    @Override
+    public void markCargoNodeConfigurationDirty(@Nonnull Location node) {
+        super.markCargoNodeConfigurationDirty(node);
+        sleepTracker.invalidate();
+    }
+
+    @Override
+    public void purgeCacheFor(@Nonnull Location node) {
+        super.purgeCacheFor(node);
+        sleepTracker.forget(node);
     }
 
     public void tick(@Nonnull Block b, SlimefunBlockData blockData) {
@@ -169,7 +183,7 @@ public class CargoNet extends AbstractItemNetwork implements HologramOwner {
                 }
 
                 Slimefun.getProfiler().scheduleEntries(inputs.size() + 1);
-                new CargoNetworkTask(this, inputs, outputs).run();
+                new CargoNetworkTask(this, inputs, outputs, sleepTracker).run();
             });
         }
     }
