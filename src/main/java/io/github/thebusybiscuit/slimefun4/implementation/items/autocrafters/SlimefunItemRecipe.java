@@ -32,20 +32,34 @@ class SlimefunItemRecipe extends AbstractRecipe {
     private final int[] slots = { 11, 12, 13, 20, 21, 22, 29, 30, 31 };
     private final SlimefunItem item;
 
-    SlimefunItemRecipe(@Nonnull SlimefunItem item) {
-        super(getInputs(item), item.getRecipeOutput());
+    /**
+     * @param item
+     *            The {@link SlimefunItem} to craft
+     * @param useAmounts
+     *            Whether to consume the full amount of each ingredient. The regular multiblocks only
+     *            ever consume one item per slot.
+     */
+    SlimefunItemRecipe(@Nonnull SlimefunItem item, boolean useAmounts) {
+        super(getInputs(item, useAmounts), item.getRecipeOutput());
         this.item = item;
     }
 
     @Nonnull
-    private static Collection<Predicate<ItemStack>> getInputs(@Nonnull SlimefunItem item) {
+    private static Collection<Predicate<ItemStack>> getInputs(@Nonnull SlimefunItem item, boolean useAmounts) {
         List<Predicate<ItemStack>> predicates = new ArrayList<>();
 
         for (int i = 0; i < 9; i++) {
             ItemStack ingredient = item.getRecipe()[i];
 
             if (ingredient != null && !ingredient.getType().isAir()) {
-                predicates.add(stack -> SlimefunUtils.isItemSimilar(stack, ingredient, true));
+                if (useAmounts) {
+                    // Each predicate consumes a single item, so add one for every item needed
+                    for (int j = 0; j < ingredient.getAmount(); j++) {
+                        predicates.add(stack -> SlimefunUtils.isItemSimilar(stack, ingredient, true, false));
+                    }
+                } else {
+                    predicates.add(stack -> SlimefunUtils.isItemSimilar(stack, ingredient, true));
+                }
             }
         }
 
