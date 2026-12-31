@@ -204,7 +204,8 @@ public class CargoNet extends AbstractItemNetwork implements HologramOwner {
      * the time until the next run, so that a run is never still pending when the next one starts.
      */
     private int getDelay() {
-        return Math.floorMod(position, Math.max(1, Slimefun.getTickerTask().getTickRate() / 2));
+        // Bukkit runs tasks with a delay of 0 and 1 in the same tick, so the turns start at 1
+        return 1 + Math.floorMod(position, Math.max(1, Slimefun.getTickerTask().getTickRate() / 2));
     }
 
     private void mapTerminals(Map<Location, Integer> inputs, Map<Integer, List<Location>> outputs) {

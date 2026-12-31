@@ -235,12 +235,13 @@ public class TickerTask implements Runnable {
     private int getDelay(Location l, BlockTicker ticker) {
         if (ticker instanceof RainbowTickHandler) {
             // Rainbow blocks have to change their color together
-            return 0;
+            return 1;
         }
 
         long hash = (l.getBlockX() * 73856093L) ^ (l.getBlockY() * 19349663L) ^ (l.getBlockZ() * 83492791L);
         hash *= 0x9E3779B97F4A7C15L;
-        return (int) ((hash >>> 33) % Math.max(1, tickRate / 2));
+        // Bukkit runs tasks with a delay of 0 and 1 in the same tick, so the turns start at 1
+        return 1 + (int) ((hash >>> 33) % Math.max(1, tickRate / 2));
     }
 
     @ParametersAreNonnullByDefault
