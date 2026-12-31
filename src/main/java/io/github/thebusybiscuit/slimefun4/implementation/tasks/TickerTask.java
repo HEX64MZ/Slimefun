@@ -29,6 +29,7 @@ import com.xzavier0722.mc.plugin.slimefun4.storage.controller.attributes.Univers
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 import io.github.thebusybiscuit.slimefun4.api.ErrorReport;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
+import io.github.thebusybiscuit.slimefun4.core.handlers.RainbowTickHandler;
 import io.github.thebusybiscuit.slimefun4.core.ticker.TickLocation;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import me.mrCookieSlime.Slimefun.Objects.handlers.BlockTicker;
@@ -166,17 +167,7 @@ public class TickerTask implements Runnable {
                 if (item.getBlockTicker().isSynchronized()) {
                     Slimefun.getProfiler().scheduleEntries(1);
                     item.getBlockTicker().update();
-
-                    /**
-                     * We are inserting a new timestamp because synchronized actions
-                     * are always ran with a 50ms delay (1 game tick)
-                     */
-                    Slimefun.runSync(() -> {
-                        if (blockData.isPendingRemove()) {
-                            return;
-                        }
-                        tickBlock(l, item, blockData, System.nanoTime());
-                    });
+                    tickSynchronized(l, item, blockData);
                 } else {
                     long timestamp = Slimefun.getProfiler().newEntry();
                     item.getBlockTicker().update();
@@ -204,17 +195,7 @@ public class TickerTask implements Runnable {
                 if (item.getBlockTicker().isSynchronized()) {
                     Slimefun.getProfiler().scheduleEntries(1);
                     item.getBlockTicker().update();
-
-                    /**
-                     * We are inserting a new timestamp because synchronized actions
-                     * are always ran with a 50ms delay (1 game tick)
-                     */
-                    Slimefun.runSync(() -> {
-                        if (data.isPendingRemove()) {
-                            return;
-                        }
-                        tickBlock(l, item, data, System.nanoTime());
-                    });
+                    tickSynchronized(l, item, data);
                 } else {
                     long timestamp = Slimefun.getProfiler().newEntry();
                     item.getBlockTicker().update();
@@ -226,6 +207,41 @@ public class TickerTask implements Runnable {
                 reportErrors(l, item, x);
             }
         }
+    }
+
+    /**
+     * This ticks a block on the main thread. The blocks take turns instead of all ticking at once.
+     */
+    @ParametersAreNonnullByDefault
+    private void tickSynchronized(Location l, SlimefunItem item, ASlimefunDataContainer data) {
+        Slimefun.runSync(() -> {
+            // The block or its chunk can be gone by now. Ticking it would load the chunk again
+            if (data.isPendingRemove() || !l.getWorld().isChunkLoaded(l.getBlockX() >> 4, l.getBlockZ() >> 4)) {
+                Slimefun.getProfiler().cancelEntries(1);
+                return;
+            }
+
+            // Synchronized blocks run later, so they need a new timestamp
+            tickBlock(l, item, data, System.nanoTime());
+        }, getDelay(l, item.getBlockTicker()));
+    }
+
+    /**
+     * How many ticks a synchronized block waits for its turn. This only depends on its position, so the
+     * time between two runs stays the same. Like the cargo networks, all blocks are done after half of the
+     * tick rate, so that nothing is still pending when the next run starts.
+     */
+    @ParametersAreNonnullByDefault
+    private int getDelay(Location l, BlockTicker ticker) {
+        if (ticker instanceof RainbowTickHandler) {
+            // Rainbow blocks have to change their color together
+            return 1;
+        }
+
+        long hash = (l.getBlockX() * 73856093L) ^ (l.getBlockY() * 19349663L) ^ (l.getBlockZ() * 83492791L);
+        hash *= 0x9E3779B97F4A7C15L;
+        // Bukkit runs tasks with a delay of 0 and 1 in the same tick, so the turns start at 1
+        return 1 + (int) ((hash >>> 33) % Math.max(1, tickRate / 2));
     }
 
     @ParametersAreNonnullByDefault

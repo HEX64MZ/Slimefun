@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -39,10 +40,14 @@ import org.bukkit.inventory.ItemStack;
 public class CargoNet extends AbstractItemNetwork implements HologramOwner {
 
     private static final int RANGE = 5;
+    private static final int MIN_INPUTS_PER_PART = 10;
 
     /** The output node whose turn it is, for every input node and type of item. Only used on the main thread. */
     protected final Map<Location, Map<String, Location>> roundRobin = new HashMap<>();
     private final CargoSleepTracker sleepTracker = new CargoSleepTracker();
+    private static final AtomicInteger NEXT_POSITION = new AtomicInteger();
+    /** Networks take turns, otherwise all of them would do their work in the same tick */
+    private final int position = NEXT_POSITION.getAndIncrement();
     private int tickDelayThreshold = 0;
 
     public static @Nullable CargoNet getNetworkFromLocation(@Nonnull Location l) {
@@ -168,24 +173,83 @@ public class CargoNet extends AbstractItemNetwork implements HologramOwner {
             mapTerminals(inputs, outputs);
 
             if (StorageCacheUtils.getData(b.getLocation(), "visualizer") == null) {
-                display();
+                display(getDelay(1));
             }
+
+            int parts = getParts(inputs.size());
+            // Has to happen before the ticker ends its report, otherwise a random part of the nodes is missing in it
+            int entries = inputs.size() + parts;
+            Slimefun.getProfiler().scheduleEntries(entries);
 
             Slimefun.runSync(() -> {
                 if (blockData.isPendingRemove()) {
+                    Slimefun.getProfiler().cancelEntries(entries);
                     return;
                 }
                 var event = new CargoTickEvent(inputs, outputs);
                 Bukkit.getPluginManager().callEvent(event);
                 event.getHologramMsg().ifPresent(msg -> updateHologram(b, msg));
                 if (event.isCancelled()) {
+                    Slimefun.getProfiler().cancelEntries(entries);
                     return;
                 }
 
-                Slimefun.getProfiler().scheduleEntries(inputs.size() + 1);
-                new CargoNetworkTask(this, inputs, outputs, sleepTracker).run();
-            });
+                // Listeners can add or remove nodes
+                Slimefun.getProfiler().cancelEntries(entries - (inputs.size() + parts));
+                sleepTracker.nextRun();
+                runParts(blockData, inputs, outputs, parts);
+            }, getDelay(parts));
         }
+    }
+
+    /**
+     * Moves the items of this run. Large networks do this in several parts, one per tick.
+     */
+    private void runParts(SlimefunBlockData blockData, Map<Location, Integer> inputs, Map<Integer, List<Location>> outputs, int parts) {
+        List<Map.Entry<Location, Integer>> nodes = new ArrayList<>(inputs.entrySet());
+        // Nodes on the same channel share the work of looking at its outputs, so keep them together
+        nodes.sort(Map.Entry.comparingByValue());
+
+        for (int i = 0; i < parts; i++) {
+            var part = nodes.subList(nodes.size() * i / parts, nodes.size() * (i + 1) / parts);
+            // Inventories can change or disappear between two ticks, so every part has to look them up again
+            Runnable task = new CargoNetworkTask(this, part, outputs, sleepTracker);
+
+            if (i == 0) {
+                task.run();
+            } else {
+                Slimefun.runSync(() -> {
+                    if (blockData.isPendingRemove()) {
+                        Slimefun.getProfiler().cancelEntries(part.size() + 1);
+                    } else {
+                        task.run();
+                    }
+                }, i);
+            }
+        }
+    }
+
+    /**
+     * Everything is done after half the time until the next run, so that a run is never still
+     * pending when the next one starts.
+     */
+    private static int getAvailableTicks() {
+        return Math.max(1, Slimefun.getTickerTask().getTickRate() / 2);
+    }
+
+    /**
+     * In how many parts a network with this many input nodes moves its items.
+     */
+    private static int getParts(int inputs) {
+        return Math.min(getAvailableTicks(), Math.max(1, Math.ceilDiv(inputs, MIN_INPUTS_PER_PART)));
+    }
+
+    /**
+     * How many ticks this network waits before the first of its parts.
+     */
+    private int getDelay(int parts) {
+        // Bukkit runs tasks with a delay of 0 and 1 in the same tick, so the turns start at 1
+        return 1 + Math.floorMod(position, getAvailableTicks() - parts + 1);
     }
 
     private void mapTerminals(Map<Location, Integer> inputs, Map<Integer, List<Location>> outputs) {
