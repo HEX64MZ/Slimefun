@@ -96,8 +96,8 @@ class CargoNetworkTask implements Runnable {
                 Location input = entry.getKey();
 
                 CargoEndpoint endpoint = new CargoEndpoint(network, inventories, input);
-                if (endpoint.getTarget() != null && !routeItems(endpoint, entry.getValue())) {
-                    // The node is asleep, looking after it counts for the Cargo Manager
+                if (endpoint.getTarget() == null || !routeItems(endpoint, entry.getValue())) {
+                    // The node is asleep or not loaded, looking after it counts for the Cargo Manager
                     Slimefun.getProfiler().cancelEntries(1);
                     continue;
                 }

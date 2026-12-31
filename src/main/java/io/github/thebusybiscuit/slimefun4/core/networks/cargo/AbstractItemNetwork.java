@@ -56,7 +56,12 @@ abstract class AbstractItemNetwork extends Network {
                 BlockFace face = connectorCache.computeIfAbsent(l, loc -> {
                     return ((Directional) block.getBlockData()).getFacing().getOppositeFace();
                 });
-                return Optional.of(block.getRelative(face));
+                Block attached = block.getRelative(face);
+
+                // It can be in the next chunk, looking at the block would load that one on every run
+                if (l.getWorld().isChunkLoaded(attached.getX() >> 4, attached.getZ() >> 4)) {
+                    return Optional.of(attached);
+                }
             }
         }
 
