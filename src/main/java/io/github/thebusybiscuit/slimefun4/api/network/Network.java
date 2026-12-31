@@ -247,8 +247,18 @@ public abstract class Network {
      * for this network's detected nodes.
      */
     public void display() {
+        display(0);
+    }
+
+    /**
+     * This does the same as {@link #display()}, but only after the given amount of ticks.
+     *
+     * @param delay
+     *            The delay in ticks
+     */
+    protected void display(long delay) {
         if (manager.isVisualizerEnabled()) {
-            Slimefun.runSync(new NetworkVisualizer(this, Color.BLUE));
+            Slimefun.runSync(new NetworkVisualizer(this, Color.BLUE), delay);
         }
     }
 

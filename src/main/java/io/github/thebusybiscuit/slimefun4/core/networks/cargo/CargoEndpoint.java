@@ -17,8 +17,6 @@ import io.papermc.lib.PaperLib;
 import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.LocationUtils;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
-import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
-import io.github.thebusybiscuit.slimefun4.core.attributes.MachineProcessHolder;
 import io.github.thebusybiscuit.slimefun4.core.networks.cargo.CargoSleepTracker.OutputState;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 
@@ -46,6 +44,7 @@ final class CargoEndpoint {
     private ItemFilter filter;
     /** Only set for outputs whose contents were looked at in this run */
     private OutputState state;
+    private int seenDeliveries;
 
     CargoEndpoint(@Nonnull AbstractItemNetwork network, @Nonnull Map<Location, Inventory> inventories, @Nonnull Location location) {
         this.network = network;
@@ -143,79 +142,78 @@ final class CargoEndpoint {
     }
 
     /**
-     * Describes the items which can be taken from the target. This only looks at types and amounts,
-     * since comparing anything else would cost as much as trying to move the items.
+     * Whether an item of the given type may pass the filter of this node. Faster than {@link #matchesFilter}.
      */
-    long getSourceContents() {
+    boolean mayAccept(@Nonnull Material type) {
+        ItemFilter current = network.getItemFilter(node);
+        return current.isDirty() || current.mayAccept(type);
+    }
+
+    /**
+     * @return The items which can be taken from the target, see {@link CargoSleepTracker#describe(ItemStack)}
+     */
+    @Nonnull
+    int[] getSourceContents() {
         DirtyChestMenu menu = getMenu();
 
         if (menu != null) {
-            long hash = 1;
+            int[] slots = menu.getPreset().getSlotsAccessedByItemTransport(menu, ItemTransportFlow.WITHDRAW, null);
+            int[] contents = new int[slots.length];
 
-            for (int slot : menu.getPreset().getSlotsAccessedByItemTransport(menu, ItemTransportFlow.WITHDRAW, null)) {
-                hash = hash * 31 + describe(menu.getItemInSlot(slot));
+            for (int i = 0; i < slots.length; i++) {
+                contents[i] = CargoSleepTracker.describe(menu.getItemInSlot(slots[i]));
             }
 
-            return hash;
+            return contents;
         }
 
         Inventory source = getInventory();
 
         if (source == null) {
-            return 0;
+            return new int[0];
         }
 
         int[] range = CargoUtils.getOutputSlotRange(source);
-        return describe(source, range[0], range[1], 2);
+        return describe(source, range[0], range[1]);
     }
 
     /**
-     * Looks at the contents of the target, but only once per run. Everything that happens to it
-     * afterwards counts as a change for the next run.
+     * Tells the tracker about the contents of the target. This looks at them once per run,
+     * and again if this network delivered something to it in the meantime.
+     *
+     * @param deliveries
+     *            How often something was delivered in this run, for every target
      */
     @Nonnull
-    OutputState refreshState(@Nonnull CargoSleepTracker tracker) {
-        if (state == null) {
+    OutputState refreshState(@Nonnull CargoSleepTracker tracker, @Nonnull Map<Location, Integer> deliveries) {
+        int current = getTarget() == null ? 0 : deliveries.getOrDefault(targetLocation, 0);
+
+        if (state == null || seenDeliveries != current) {
             state = tracker.getOutput(location);
-            state.update(getTarget() == null ? 0 : getOutputContents());
+            seenDeliveries = current;
+            state.update(target == null ? new int[0] : getOutputContents());
         }
 
         return state;
     }
 
-    private long getOutputContents() {
-        SlimefunBlockData data = Slimefun.getDatabaseManager().getBlockDataController().getBlockDataFromCache(chunkKey, blockKey);
+    void countDelivery(@Nonnull Map<Location, Integer> deliveries) {
+        deliveries.merge(targetLocation, 1, Integer::sum);
+    }
+
+    private int[] getOutputContents() {
         DirtyChestMenu menu = getMenu();
-
-        if (data != null && menu != null) {
-            Inventory contents = menu.toInventory();
-            long hash = contents == null ? 3 : describe(contents, 0, contents.getSize(), 3);
-
-            /*
-             * Storage blocks can have room again without any visible change in their slots, but they update their menu then.
-             * Machines do that all the time to show their progress, which says nothing about their slots.
-             */
-            if (!(SlimefunItem.getById(data.getSfId()) instanceof MachineProcessHolder)) {
-                hash = hash * 31 + menu.getUnsavedChanges();
-            }
-
-            return hash;
-        }
-
-        Inventory contents = getInventory();
-        return contents == null ? 1 : describe(contents, 0, contents.getSize(), 2);
+        Inventory contents = menu != null ? menu.toInventory() : getInventory();
+        return contents == null ? new int[0] : describe(contents, 0, contents.getSize());
     }
 
-    private static long describe(Inventory inventory, int from, int to, long hash) {
+    private static int[] describe(Inventory inventory, int from, int to) {
+        int[] contents = new int[to - from];
+
         for (int slot = from; slot < to; slot++) {
-            hash = hash * 31 + describe(inventory.getItem(slot));
+            contents[slot - from] = CargoSleepTracker.describe(inventory.getItem(slot));
         }
 
-        return hash;
-    }
-
-    private static long describe(@Nullable ItemStack item) {
-        // The multiplication keeps neighbouring slots from cancelling each other out
-        return item == null ? 0 : (item.getType().ordinal() * 128L + item.getAmount()) * 0x9E3779B97F4A7C15L;
+        return contents;
     }
 }

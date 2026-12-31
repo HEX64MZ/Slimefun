@@ -3,6 +3,7 @@ package io.github.thebusybiscuit.slimefun4.core.networks.cargo;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,6 +16,7 @@ import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -63,6 +65,9 @@ class CargoNetworkTask implements Runnable {
     private final CargoSleepTracker sleepTracker;
     /** The outputs which the current input node offered its items to, or null if nobody needs to know */
     private Set<CargoEndpoint> offeredTo;
+    private Set<Material> offeredTypes;
+    /** How often something was delivered in this run, for every block that got something */
+    private final Map<Location, Integer> deliveries = new HashMap<>();
 
     @ParametersAreNonnullByDefault
     CargoNetworkTask(CargoNet network, Map<Location, Integer> inputs, Map<Integer, List<Location>> outputs, CargoSleepTracker sleepTracker) {
@@ -93,7 +98,7 @@ class CargoNetworkTask implements Runnable {
                 CargoEndpoint endpoint = new CargoEndpoint(network, inventories, input);
                 if (endpoint.getTarget() != null && !routeItems(endpoint, entry.getValue())) {
                     // The node is asleep, looking after it counts for the Cargo Manager
-                    Slimefun.getProfiler().cancelEntry();
+                    Slimefun.getProfiler().cancelEntries(1);
                     continue;
                 }
 
@@ -137,13 +142,14 @@ class CargoNetworkTask implements Runnable {
             // Look at everything before trying the transfer. Machines run on another thread, so
             // if something changes in the meantime the node has to wake up in the next run.
             int setup = sleepTracker.getSetup();
-            long source = input.getSourceContents();
+            int[] source = input.getSourceContents();
 
-            if (sleepTracker.isAsleep(node, channel.key, source, channel, interval)) {
+            if (sleepTracker.isAsleep(input, channel.key, source, channel, Slimefun.getConfigManager().isCargoSkippingBlockedItems(), interval)) {
                 return false;
             }
 
             offeredTo = new LinkedHashSet<>();
+            offeredTypes = EnumSet.noneOf(Material.class);
             boolean moved = transferItems(input, channel);
             Set<CargoEndpoint> refusedBy = offeredTo;
             offeredTo = null;
@@ -154,10 +160,10 @@ class CargoNetworkTask implements Runnable {
                 List<OutputState> states = new ArrayList<>(refusedBy.size());
 
                 for (CargoEndpoint output : refusedBy) {
-                    states.add(output.refreshState(sleepTracker));
+                    states.add(sleepTracker.getOutput(output.getLocation()));
                 }
 
-                sleepTracker.sleep(node, setup, channel.key, source, states, CargoSleepTracker.revisions(states));
+                sleepTracker.sleep(node, setup, channel.key, source, states, List.copyOf(offeredTypes));
             } else {
                 sleepTracker.drowsy(node);
             }
@@ -187,8 +193,11 @@ class CargoNetworkTask implements Runnable {
             return false;
         }
 
-        if (offeredTo != null && offeredTo.add(output)) {
-            output.refreshState(sleepTracker);
+        if (offeredTo != null) {
+            offeredTo.add(output);
+            offeredTypes.add(stack.getType());
+            // Has to be up to date before the item is refused
+            output.refreshState(sleepTracker, deliveries);
         }
 
         return available;
@@ -224,7 +233,7 @@ class CargoNetworkTask implements Runnable {
         public void run() {
             if (!refreshed) {
                 refreshed = true;
-                outputs.forEach(output -> output.refreshState(sleepTracker));
+                outputs.forEach(output -> output.refreshState(sleepTracker, deliveries));
             }
         }
     }
@@ -253,6 +262,12 @@ class CargoNetworkTask implements Runnable {
     @Nullable @ParametersAreNonnullByDefault
     private ItemStack distributeItem(ItemStack stack, Location inputNode, List<CargoEndpoint> destinations) {
         var blockData = StorageCacheUtils.getBlock(inputNode);
+
+        if (blockData == null) {
+            // It was removed after this run was scheduled
+            return stack;
+        }
+
         boolean smartFill = Objects.equals(blockData.getData("smart-fill"), "true");
 
         if (Objects.equals(blockData.getData("round-robin"), "true")) {
@@ -264,7 +279,12 @@ class CargoNetworkTask implements Runnable {
 
         for (CargoEndpoint output : destinations) {
             if (isCandidate(output, item, wrapped)) {
+                int offered = item.getAmount();
                 item = CargoUtils.insert(output, smartFill, item, wrapped);
+
+                if (item == null || item.getAmount() < offered) {
+                    output.countDelivery(deliveries);
+                }
 
                 if (item == null) {
                     break;
@@ -355,6 +375,7 @@ class CargoNetworkTask implements Runnable {
     @ParametersAreNonnullByDefault
     private int insertAll(CargoEndpoint output, boolean smartFill, ItemStack share, WrappedStack wrapped) {
         ItemStack rest = share;
+        int amount = share.getAmount();
         int before;
 
         do {
@@ -362,6 +383,12 @@ class CargoNetworkTask implements Runnable {
             rest = CargoUtils.insert(output, smartFill, rest, wrapped);
         } while (rest != null && rest.getAmount() < before);
 
-        return rest == null ? 0 : rest.getAmount();
+        int refused = rest == null ? 0 : rest.getAmount();
+
+        if (refused < amount) {
+            output.countDelivery(deliveries);
+        }
+
+        return refused;
     }
 }

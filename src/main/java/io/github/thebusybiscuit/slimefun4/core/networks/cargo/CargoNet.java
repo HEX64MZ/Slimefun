@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -43,6 +44,9 @@ public class CargoNet extends AbstractItemNetwork implements HologramOwner {
     /** The output node whose turn it is, for every input node and type of item. Only used on the main thread. */
     protected final Map<Location, Map<String, Location>> roundRobin = new HashMap<>();
     private final CargoSleepTracker sleepTracker = new CargoSleepTracker();
+    private static final AtomicInteger NEXT_POSITION = new AtomicInteger();
+    /** Networks take turns, otherwise all of them would do their work in the same tick */
+    private final int position = NEXT_POSITION.getAndIncrement();
     private int tickDelayThreshold = 0;
 
     public static @Nullable CargoNet getNetworkFromLocation(@Nonnull Location l) {
@@ -168,24 +172,39 @@ public class CargoNet extends AbstractItemNetwork implements HologramOwner {
             mapTerminals(inputs, outputs);
 
             if (StorageCacheUtils.getData(b.getLocation(), "visualizer") == null) {
-                display();
+                display(getDelay());
             }
+
+            // Has to happen before the ticker ends its report, otherwise a random part of the nodes is missing in it
+            int entries = inputs.size() + 1;
+            Slimefun.getProfiler().scheduleEntries(entries);
 
             Slimefun.runSync(() -> {
                 if (blockData.isPendingRemove()) {
+                    Slimefun.getProfiler().cancelEntries(entries);
                     return;
                 }
                 var event = new CargoTickEvent(inputs, outputs);
                 Bukkit.getPluginManager().callEvent(event);
                 event.getHologramMsg().ifPresent(msg -> updateHologram(b, msg));
                 if (event.isCancelled()) {
+                    Slimefun.getProfiler().cancelEntries(entries);
                     return;
                 }
 
-                Slimefun.getProfiler().scheduleEntries(inputs.size() + 1);
+                // Listeners can add or remove nodes
+                Slimefun.getProfiler().cancelEntries(entries - (inputs.size() + 1));
                 new CargoNetworkTask(this, inputs, outputs, sleepTracker).run();
-            });
+            }, getDelay());
         }
+    }
+
+    /**
+     * How many ticks this network waits before it moves its items. Everything is done after half
+     * the time until the next run, so that a run is never still pending when the next one starts.
+     */
+    private int getDelay() {
+        return Math.floorMod(position, Math.max(1, Slimefun.getTickerTask().getTickRate() / 2));
     }
 
     private void mapTerminals(Map<Location, Integer> inputs, Map<Integer, List<Location>> outputs) {

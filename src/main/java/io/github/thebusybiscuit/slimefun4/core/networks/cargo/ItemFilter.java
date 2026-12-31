@@ -208,6 +208,23 @@ class ItemFilter implements Predicate<ItemStack> {
         return test(item, new WrappedStack());
     }
 
+    /**
+     * @return false if this filter rejects every item of the given type
+     */
+    boolean mayAccept(@Nonnull Material type) {
+        if (rejectOnMatch) {
+            return true;
+        }
+
+        for (Material accepted : types) {
+            if (accepted == type) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     boolean test(@Nonnull ItemStack item, @Nonnull WrappedStack wrapped) {
         if (isDirty()) {
             return false;
