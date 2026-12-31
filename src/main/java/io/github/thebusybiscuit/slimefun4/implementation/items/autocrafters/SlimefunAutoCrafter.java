@@ -69,7 +69,11 @@ public class SlimefunAutoCrafter extends AbstractAutoCrafter {
             if (item != null) {
                 boolean enabled = !container.has(recipeEnabledKey, PersistentDataType.BYTE);
                 AbstractRecipe recipe = AbstractRecipe.of(item, targetRecipeType);
-                recipe.setEnabled(enabled);
+
+                if (recipe != null) {
+                    recipe.setEnabled(enabled);
+                }
+
                 return recipe;
             }
         }
@@ -82,39 +86,35 @@ public class SlimefunAutoCrafter extends AbstractAutoCrafter {
         ItemStack itemInHand = p.getInventory().getItemInMainHand();
         SlimefunItem item = SlimefunItem.getByItem(itemInHand);
 
-        if (item != null && item.getRecipeType().equals(targetRecipeType)) {
+        AbstractRecipe recipe = AbstractRecipe.of(item, targetRecipeType);
+
+        if (recipe != null) {
             // Fixes #1161
             if (item.canUse(p, true)) {
-                AbstractRecipe recipe = AbstractRecipe.of(item, targetRecipeType);
+                ChestMenu menu = new ChestMenu(getItemName());
+                menu.setPlayerInventoryClickable(false);
+                menu.setEmptySlotsClickable(false);
 
-                if (recipe != null) {
-                    ChestMenu menu = new ChestMenu(getItemName());
-                    menu.setPlayerInventoryClickable(false);
-                    menu.setEmptySlotsClickable(false);
+                ChestMenuUtils.drawBackground(menu, background);
+                ChestMenuUtils.drawBackground(menu, 45, 46, 47, 48, 50, 51, 52, 53);
 
-                    ChestMenuUtils.drawBackground(menu, background);
-                    ChestMenuUtils.drawBackground(menu, 45, 46, 47, 48, 50, 51, 52, 53);
+                menu.addItem(49, ItemStackFactory.create(Material.CRAFTING_TABLE, ChatColor.GREEN + Slimefun.getLocalization().getMessage(p, "messages.auto-crafting.select")));
+                menu.addMenuClickHandler(49, (pl, stack, slot, action) -> {
+                    setSelectedRecipe(b, recipe);
+                    SoundEffect.AUTO_CRAFTER_UPDATE_RECIPE.playAt(b);
+                    Slimefun.getLocalization().sendMessage(p, "messages.auto-crafting.recipe-set");
+                    showRecipe(p, b, recipe);
+                    return false;
+                });
 
-                    menu.addItem(49, ItemStackFactory.create(Material.CRAFTING_TABLE, ChatColor.GREEN + Slimefun.getLocalization().getMessage(p, "messages.auto-crafting.select")));
-                    menu.addMenuClickHandler(49, (pl, stack, slot, action) -> {
-                        setSelectedRecipe(b, recipe);
-                        SoundEffect.AUTO_CRAFTER_UPDATE_RECIPE.playAt(b);
-                        Slimefun.getLocalization().sendMessage(p, "messages.auto-crafting.recipe-set");
-                        showRecipe(p, b, recipe);
-                        return false;
-                    });
+                AsyncRecipeChoiceTask task = new AsyncRecipeChoiceTask();
+                recipe.show(menu, task);
+                menu.open(p);
 
-                    AsyncRecipeChoiceTask task = new AsyncRecipeChoiceTask();
-                    recipe.show(menu, task);
-                    menu.open(p);
+                SoundEffect.AUTO_CRAFTER_UPDATE_RECIPE.playAt(b);;
 
-                    SoundEffect.AUTO_CRAFTER_UPDATE_RECIPE.playAt(b);;
-
-                    if (!task.isEmpty()) {
-                        task.start(menu.toInventory());
-                    }
-                } else {
-                    Slimefun.getLocalization().sendMessage(p, "messages.auto-crafting.no-recipes");
+                if (!task.isEmpty()) {
+                    task.start(menu.toInventory());
                 }
             }
         } else {
