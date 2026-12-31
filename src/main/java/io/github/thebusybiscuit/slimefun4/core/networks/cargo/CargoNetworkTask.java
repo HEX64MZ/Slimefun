@@ -58,7 +58,8 @@ class CargoNetworkTask implements Runnable {
     private final CargoNet network;
     private final Map<Location, Inventory> inventories = new HashMap<>();
 
-    private final Map<Location, Integer> inputs;
+    /** The input nodes of this part of the network, with their frequency */
+    private final List<Map.Entry<Location, Integer>> inputs;
     private final Map<Integer, List<Location>> outputs;
     /** The output nodes of every frequency, which are shared by all input nodes. */
     private final Map<Integer, Channel> channels = new HashMap<>();
@@ -70,7 +71,7 @@ class CargoNetworkTask implements Runnable {
     private final Map<Location, Integer> deliveries = new HashMap<>();
 
     @ParametersAreNonnullByDefault
-    CargoNetworkTask(CargoNet network, Map<Location, Integer> inputs, Map<Integer, List<Location>> outputs, CargoSleepTracker sleepTracker) {
+    CargoNetworkTask(CargoNet network, List<Map.Entry<Location, Integer>> inputs, Map<Integer, List<Location>> outputs, CargoSleepTracker sleepTracker) {
         this.network = network;
         this.manager = Slimefun.getNetworkManager();
 
@@ -89,9 +90,8 @@ class CargoNetworkTask implements Runnable {
              * (Apart from ChestTerminal Buses)
              */
             SlimefunItem inputNode = SlimefunItems.CARGO_INPUT_NODE.getItem();
-            sleepTracker.nextRun();
 
-            for (Map.Entry<Location, Integer> entry : inputs.entrySet()) {
+            for (Map.Entry<Location, Integer> entry : inputs) {
                 long nodeTimestamp = System.nanoTime();
                 Location input = entry.getKey();
 
