@@ -1,17 +1,19 @@
 package io.github.thebusybiscuit.slimefun4.api.network;
 
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 import org.apache.commons.lang.Validate;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle.DustOptions;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Player;
 
 import io.github.thebusybiscuit.slimefun4.core.networks.cargo.CargoNet;
 import io.github.thebusybiscuit.slimefun4.core.networks.energy.EnergyNet;
@@ -71,8 +73,8 @@ class NetworkVisualizer implements Runnable {
     @Override
     public void run() {
         if (!showSignals) {
-            connectors.forEach(l -> spawnParticle(l, particleOptions, BlockFace.SELF));
-            terminals.forEach(l -> spawnParticle(l, particleOptions, BlockFace.SELF));
+            connectors.forEach(l -> spawnParticle(l, particleOptions, BlockFace.SELF, null));
+            terminals.forEach(l -> spawnParticle(l, particleOptions, BlockFace.SELF, null));
             return;
         }
 
@@ -82,40 +84,50 @@ class NetworkVisualizer implements Runnable {
             return;
         }
 
-        List<Location> players = new ArrayList<>();
-        sources.iterator().next().getWorld().getPlayers().forEach(p -> players.add(p.getLocation()));
+        Map<Player, Location> players = new HashMap<>();
+        sources.iterator().next().getWorld().getPlayers().forEach(p -> players.put(p, p.getLocation()));
 
         Map<Location, BlockFace> particles = new HashMap<>();
+        Set<Player> viewers = new HashSet<>();
         for (Location regulator : regulators) {
-            if (isVisible(regulator, players)) {
+            if (isVisible(regulator, players, viewers)) {
                 collectSignals(regulator, particles);
             }
         }
         for (Location connector : connectors) {
-            if (isVisible(connector, players)) {
+            if (isVisible(connector, players, viewers)) {
                 collectSignals(connector, particles);
             }
         }
+        if (particles.isEmpty()) {
+            return;
+        }
+
+        // Otherwise the server compares every particle with every player
+        List<Player> receivers = List.copyOf(viewers);
         particles.forEach((location, endFace) -> {
             if (endFace == null) {
-                spawnParticle(location, particleOptions, BlockFace.SELF);
+                spawnParticle(location, particleOptions, BlockFace.SELF, receivers);
             } else {
-                spawnParticle(location, END, endFace);
+                spawnParticle(location, END, endFace, receivers);
             }
         });
     }
 
-    private static boolean isVisible(Location source, List<Location> players) {
-        for (Location player : players) {
+    private static boolean isVisible(Location source, Map<Player, Location> players, Set<Player> viewers) {
+        boolean visible = false;
+        for (Map.Entry<Player, Location> entry : players.entrySet()) {
+            Location player = entry.getValue();
             double x = player.getX() - source.getX();
             double y = player.getY() - source.getY();
             double z = player.getZ() - source.getZ();
 
             if (x * x + y * y + z * z <= VIEW_DISTANCE * VIEW_DISTANCE) {
-                return true;
+                viewers.add(entry.getKey());
+                visible = true;
             }
         }
-        return false;
+        return visible;
     }
 
     private void collectSignals(Location source, Map<Location, BlockFace> particles) {
@@ -151,12 +163,14 @@ class NetworkVisualizer implements Runnable {
         }
     }
 
-    private void spawnParticle(Location l, DustOptions options, BlockFace face) {
+    private void spawnParticle(Location l, DustOptions options, BlockFace face, @Nullable List<Player> receivers) {
         // A detected block can be solid, so place its end marker just outside the facing surface.
         double offset = 0.52;
         l.getWorld()
                 .spawnParticle(
                         VersionedParticle.DUST,
+                        receivers,
+                        null,
                         l.getX() + 0.5 + face.getModX() * offset,
                         l.getY() + 0.5 + face.getModY() * offset,
                         l.getZ() + 0.5 + face.getModZ() * offset,
@@ -165,6 +179,7 @@ class NetworkVisualizer implements Runnable {
                         0,
                         0,
                         1,
-                        options);
+                        options,
+                        false);
     }
 }

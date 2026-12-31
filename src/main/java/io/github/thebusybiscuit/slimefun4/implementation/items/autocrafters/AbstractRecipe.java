@@ -148,7 +148,7 @@ public abstract class AbstractRecipe {
     /**
      * This static accessor is for {@link SlimefunItem} recipes.
      * Note that the {@link SlimefunItem} must be crafted using the specified {@link RecipeType},
-     * otherwise null will be returned.
+     * or an addon's own {@link RecipeType} for the same machine, otherwise null will be returned.
      * 
      * @param item
      *            The {@link SlimefunItem} the recipe belongs to
@@ -159,8 +159,17 @@ public abstract class AbstractRecipe {
      */
     @Nullable
     public static AbstractRecipe of(@Nullable SlimefunItem item, @Nonnull RecipeType recipeType) {
-        if (item != null && item.getRecipeType().equals(recipeType)) {
-            return new SlimefunItemRecipe(item);
+        if (item == null) {
+            return null;
+        } else if (item.getRecipeType().equals(recipeType)) {
+            return new SlimefunItemRecipe(item, false);
+        }
+
+        // Addons use their own type for recipes that need more than one item in a slot
+        SlimefunItem machine = recipeType.getMachine();
+
+        if (machine != null && machine == item.getRecipeType().getMachine()) {
+            return new SlimefunItemRecipe(item, true);
         } else {
             return null;
         }
