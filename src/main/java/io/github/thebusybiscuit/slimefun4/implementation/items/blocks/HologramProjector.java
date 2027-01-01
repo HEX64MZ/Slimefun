@@ -144,11 +144,14 @@ public class HologramProjector extends SlimefunItem implements HologramOwner {
                                         + 1.0D),
                         "",
             "&fLeft Click: &7+0.1",
-            "&fRight Click: &7-0.1"));
+            "&fRight Click: &7-0.1",
+            "&fShift + Left Click: &7+1.0",
+            "&fShift + Right Click: &7-1.0"));
         menu.addMenuClickHandler(1, (pl, slot, item, action) -> {
             var blockData = StorageCacheUtils.getBlock(projector.getLocation());
-            double offset = NumberUtils.reparseDouble(
-                    Double.parseDouble(blockData.getData(OFFSET_PARAMETER)) + (action.isRightClicked() ? -0.1F : 0.1F));
+            double step = action.isShiftClicked() ? 1.0D : 0.1D;
+            double offset = NumberUtils.reparseDouble(Double.parseDouble(blockData.getData(OFFSET_PARAMETER))
+                    + (action.isRightClicked() ? -step : step));
             ArmorStand hologram = getArmorStand(projector, true);
             Location l = new Location(
                     projector.getWorld(), projector.getX() + 0.5, projector.getY() + offset, projector.getZ() + 0.5);

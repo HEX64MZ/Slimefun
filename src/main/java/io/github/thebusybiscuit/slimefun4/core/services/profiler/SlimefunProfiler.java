@@ -148,11 +148,11 @@ public class SlimefunProfiler {
     }
 
     /**
-     * This drops a previously scheduled entry which turned out to have nothing to report.
+     * This drops previously scheduled entries which turned out to have nothing to report.
      */
-    public void cancelEntry() {
+    public void cancelEntries(int amount) {
         // Like closeEntry(), this also has to work if the profiling was stopped in the meantime
-        queued.decrementAndGet();
+        queued.addAndGet(-amount);
     }
 
     /**
